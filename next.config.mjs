@@ -5,7 +5,7 @@ const nextConfig = {
   poweredByHeader: false,
   compress: true,
   experimental: {
-    proxyTimeout: 120000,
+    proxyTimeout: 900000,
     // Excel accepts 200 MiB files; leave room for the multipart envelope.
     proxyClientMaxBodySize: '202mb',
   },

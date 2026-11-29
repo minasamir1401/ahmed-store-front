@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useModal } from '@/context/ModalContext'
 import {
@@ -58,6 +58,18 @@ export function useAdminDashboard() {
   const [brandUploading, setBrandUploading] = useState(false)
   const [backupLoading, setBackupLoading] = useState(false)
   const [backupTypeLoading, setBackupTypeLoading] = useState<'data' | 'full' | null>(null)
+  const [backupJob, setBackupJob] = useState<{
+    id: string
+    type: 'data' | 'full'
+    status: 'building' | 'ready' | 'failed'
+    filesProcessed: number
+    totalFiles: number
+    bytesWritten: number
+    totalBytes: number
+    filename: string
+    downloadUrl: string | null
+    error: string | null
+  } | null>(null)
   const [restoreLoading, setRestoreLoading] = useState(false)
   const [cleanLoading, setCleanLoading] = useState(false)
   const [excelImporting, setExcelImporting] = useState(false)
@@ -1409,6 +1421,45 @@ export function useAdminDashboard() {
     addLog(type === 'data' ? 'جاري تجهيز نسخة البيانات السريعة...' : 'جاري تجهيز النسخة الاحتياطية الشاملة...')
     let objectUrl: string | null = null
     try {
+      const jobRes = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/backup/jobs`, {
+        method: 'POST',
+        body: JSON.stringify({ type }),
+      })
+
+      if (jobRes.ok) {
+        let currentJob = await jobRes.json()
+        setBackupJob(currentJob)
+        while (currentJob && currentJob.status === 'building') {
+          await new Promise(resolve => setTimeout(resolve, 1200))
+          const pollRes = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/backup/jobs/${encodeURIComponent(currentJob.id)}`, {
+            cache: 'no-store',
+          })
+          if (!pollRes.ok) {
+            const errBody = await pollRes.json().catch(() => null)
+            throw new Error(errBody?.error || `تعذر متابعة تجهيز النسخة (${pollRes.status})`)
+          }
+          currentJob = await pollRes.json()
+          setBackupJob(currentJob)
+        }
+        if (currentJob?.status === 'failed') {
+          throw new Error(currentJob.error || 'فشل تجهيز النسخة الاحتياطية على السيرفر')
+        }
+        if (currentJob?.status === 'ready' && currentJob.downloadUrl) {
+          const a = document.createElement('a')
+          a.href = currentJob.downloadUrl
+          a.download = currentJob.filename || `the-vitahub-${type}-backup-${new Date().toISOString().slice(0, 10)}.zip`
+          a.style.display = 'none'
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          addLog('النسخة جاهزة وبدأ التحميل المباشر الداعم للاستكمال')
+          return
+        }
+      } else if (jobRes.status !== 404) {
+        const errorBody = await jobRes.json().catch(() => null)
+        throw new Error(errorBody?.error || `فشل بدء تجهيز النسخة (${jobRes.status})`)
+      }
+
       const ticketRes = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/backup/ticket`, {
         method: 'POST',
         body: JSON.stringify({ type }),
@@ -2015,6 +2066,7 @@ export function useAdminDashboard() {
     handleProductRowSEO,
     backupLoading,
     backupTypeLoading,
+    backupJob,
     restoreLoading,
     handleDownloadBackup,
     handleRestoreBackup,

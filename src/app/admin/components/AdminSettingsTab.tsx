@@ -19,7 +19,7 @@ export default function AdminSettingsTab(props: any) {
     formData, setFormData, handleSave, loading, uploading, handleFileUpload,
     items, adminEmail, setAdminEmail, adminName, setAdminName, adminPassword, setAdminPassword,
     adminSaveLoading, handleAdminSave, isLoggedIn, setIsLoggedIn, showLogin,
-    activeTab, tabs, backupLoading, backupTypeLoading, restoreLoading, handleDownloadBackup, handleRestoreBackup,
+    activeTab, tabs, backupLoading, backupTypeLoading, backupJob, restoreLoading, handleDownloadBackup, handleRestoreBackup,
     cleanLoading, handleCleanBase64Images,
     fromEmail, setFromEmail,
     fromName, setFromName,
@@ -323,6 +323,53 @@ export default function AdminSettingsTab(props: any) {
                         <p className="text-[10px] text-slate-600 leading-relaxed font-semibold">
                           لعرض التفاصيل بعد فك الضغط، افتح database.json لجميع البيانات أو tables/product.json للمنتجات. مجلد tables يحتوي على ملف لكل جدول. ملف manifest.json يعرض أعداد السجلات فقط.
                         </p>
+                        {backupJob && (
+                          <div aria-live="polite" className="rounded-xl border border-emerald-200 bg-white p-3.5 text-xs space-y-2">
+                            {backupJob.status === 'building' ? (
+                              <>
+                                <div className="flex items-center justify-between font-bold text-slate-700">
+                                  <span className="flex items-center gap-2">
+                                    <Loader2 className="animate-spin text-emerald-600" size={14} />
+                                    جاري تجهيز النسخة الاحتياطية على السيرفر...
+                                  </span>
+                                  <span>
+                                    {backupJob.totalFiles > 0 ? `${backupJob.filesProcessed} / ${backupJob.totalFiles} ملف` : 'جاري الفحص'}
+                                  </span>
+                                </div>
+                                <progress
+                                  className="w-full accent-emerald-600"
+                                  value={backupJob.totalBytes > 0 ? backupJob.bytesWritten : undefined}
+                                  max={backupJob.totalBytes > 0 ? backupJob.totalBytes : undefined}
+                                />
+                                {backupJob.totalBytes > 0 && (
+                                  <p className="text-[10px] text-slate-500 font-semibold">
+                                    تم تجهيز {(backupJob.bytesWritten / (1024 * 1024)).toFixed(1)} من {(backupJob.totalBytes / (1024 * 1024)).toFixed(1)} ميجابايت
+                                  </p>
+                                )}
+                              </>
+                            ) : backupJob.status === 'ready' && backupJob.downloadUrl ? (
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div className="space-y-0.5">
+                                  <p className="font-black text-emerald-700">
+                                    النسخة جاهزة للتحميل المباشر ({(backupJob.totalBytes / (1024 * 1024)).toFixed(1)} ميجابايت{backupJob.totalFiles ? ` — ${backupJob.totalFiles} ملف` : ''})
+                                  </p>
+                                  <p className="text-[10px] text-slate-500 font-semibold">
+                                    يدعم استكمال التحميل (Pause/Resume) ومديري التنزيلات لمدة 60 دقيقة.
+                                  </p>
+                                </div>
+                                <a
+                                  href={backupJob.downloadUrl}
+                                  download={backupJob.filename}
+                                  className="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl font-black text-[11px] flex items-center justify-center gap-1.5"
+                                >
+                                  <DownloadCloud size={14} /> تحميل الملف الآن
+                                </a>
+                              </div>
+                            ) : backupJob.status === 'failed' ? (
+                              <p className="font-bold text-red-600">{backupJob.error || 'فشل تجهيز النسخة الاحتياطية.'}</p>
+                            ) : null}
+                          </div>
+                        )}
                       </div>
 
                       <div className="p-4 bg-red-50/40 rounded-2xl border border-red-100/30 space-y-2 text-right">

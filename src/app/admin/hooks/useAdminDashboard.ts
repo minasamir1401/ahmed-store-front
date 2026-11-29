@@ -1409,6 +1409,30 @@ export function useAdminDashboard() {
     addLog(type === 'data' ? 'جاري تجهيز نسخة البيانات السريعة...' : 'جاري تجهيز النسخة الاحتياطية الشاملة...')
     let objectUrl: string | null = null
     try {
+      const ticketRes = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/backup/ticket`, {
+        method: 'POST',
+        body: JSON.stringify({ type }),
+      })
+
+      if (ticketRes.ok) {
+        const { ticket } = await ticketRes.json()
+        if (ticket) {
+          const downloadUrl = `${BACKEND_API}/api/admin/backup?type=${type}&ticket=${encodeURIComponent(ticket)}`
+          const a = document.createElement('a')
+          a.href = downloadUrl
+          a.download = `the-vitahub-${type}-backup-${new Date().toISOString().slice(0, 10)}.zip`
+          a.style.display = 'none'
+          document.body.appendChild(a)
+          a.click()
+          a.remove()
+          addLog('بدأ تحميل النسخة الاحتياطية مباشرة من المتصفح')
+          return
+        }
+      } else if (ticketRes.status !== 404) {
+        const errorBody = await ticketRes.json().catch(() => null)
+        throw new Error(errorBody?.error || `فشل تجهيز رابط التحميل (${ticketRes.status})`)
+      }
+
       const response = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/backup?type=${type}`, {}, null)
       const blob = await readBackupFile(response)
       objectUrl = URL.createObjectURL(blob)

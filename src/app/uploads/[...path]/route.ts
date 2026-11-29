@@ -12,6 +12,13 @@ function getBackendBaseUrls() {
   return Array.from(new Set(cleaned))
 }
 
+function defaultCacheControl(encodedPath: string) {
+  const isImmutable = encodedPath.startsWith('product-frames/') || /-w[a-f0-9]{12}\.webp$/i.test(encodedPath)
+  return isImmutable
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=604800, stale-while-revalidate=86400'
+}
+
 export async function GET(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const params = await context.params
   const backendBaseUrls = getBackendBaseUrls()
@@ -24,13 +31,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
   // Create clean headers to avoid forwarding cookies, host, and proxy headers (like X-Forwarded-Host)
   // which can cause the backend server/CDN to reject the request with a 400 Bad Request.
   const headers = new Headers()
-  const userAgent = request.headers.get('user-agent')
-  if (userAgent) {
-    headers.set('user-agent', userAgent)
-  }
-  const accept = request.headers.get('accept')
-  if (accept) {
-    headers.set('accept', accept)
+  for (const headerName of ['user-agent', 'accept', 'if-none-match', 'if-modified-since']) {
+    const value = request.headers.get(headerName)
+    if (value) headers.set(headerName, value)
   }
 
   let lastError: any
@@ -52,28 +55,45 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
     try {
       const response = await fetch(targetUrl, {
         method: 'GET',
-        headers: headers,
+        headers,
         signal: controller.signal
       })
 
       clearTimeout(timeout)
 
       if (response.status === 404) {
+        await response.body?.cancel().catch(() => {})
         continue
       }
 
-      if (!response.ok) {
+      if (response.status !== 304 && !response.ok) {
+        await response.body?.cancel().catch(() => {})
         throw new Error(`Status ${response.status}`)
       }
 
-      const body = await response.arrayBuffer()
+      const responseHeaders = new Headers({
+        'cache-control': response.headers.get('cache-control') || defaultCacheControl(encodedPath),
+        'access-control-allow-origin': '*',
+        'cross-origin-resource-policy': 'cross-origin',
+      })
+      for (const headerName of ['content-type', 'content-length', 'etag', 'last-modified']) {
+        const value = response.headers.get(headerName)
+        if (value) responseHeaders.set(headerName, value)
+      }
 
-      return new NextResponse(body, {
+      if (response.status === 304) {
+        await response.body?.cancel().catch(() => {})
+        return new NextResponse(null, { status: 304, headers: responseHeaders })
+      }
+
+      if (!responseHeaders.has('content-type')) {
+        responseHeaders.set('content-type', 'application/octet-stream')
+      }
+
+      const payload = response.body ?? (await response.arrayBuffer())
+      return new NextResponse(payload, {
         status: response.status,
-        headers: {
-          'content-type': response.headers.get('content-type') || 'application/octet-stream',
-          'cache-control': 'public, max-age=31536000, immutable'
-        }
+        headers: responseHeaders,
       })
     } catch (error: any) {
       clearTimeout(timeout)
@@ -85,6 +105,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
   if (lastError) {
     return new NextResponse(null, { status: 502 })
   }
-  
+
   return new NextResponse(null, { status: 404 })
 }

@@ -13,6 +13,7 @@ import { useLanguage } from '@/context/LanguageContext'
 import { trackInitiateCheckout, trackPurchase } from '@/lib/tracking'
 import { governorates, districtsByGovernorate } from '@/lib/locations'
 import { productDisplayImages } from '@/lib/product-images'
+import SafeImage from '@/components/SafeImage'
 
 export default function CheckoutPage() {
   const { cart, cartTotal, clearCart } = useCart()
@@ -635,8 +636,16 @@ export default function CheckoutPage() {
                 <div className="max-h-96 overflow-y-auto space-y-4 pr-2 custom-scrollbar">
                   {cart.map((item) => (
                     <div key={item.id} className={`flex gap-3 xs:gap-4 ${isRtl ? 'flex-row' : 'flex-row-reverse'}`}>
-                      <div className="w-14 h-14 xs:w-16 xs:h-16 bg-slate-50 rounded-xl border p-2 flex-shrink-0 flex items-center justify-center">
-                        <img src={productDisplayImages({ id: String(item.id), image: item.image })[0] || '/logo-header.jpg'} className="max-h-full max-w-full object-contain" alt={translate(item.title)} />
+                      <div className="w-14 h-14 xs:w-16 xs:h-16 bg-slate-50 rounded-xl border p-2 flex-shrink-0 flex items-center justify-center relative overflow-hidden">
+                        <SafeImage
+                          src={productDisplayImages({ id: String(item.id), image: item.image })[0] || '/logo-header.jpg'}
+                          fallbackSrc="/logo-header.jpg"
+                          fill
+                          sizes="64px"
+                          quality={75}
+                          className="object-contain p-1"
+                          alt={translate(item.title)}
+                        />
                       </div>
                       <div className="flex-1 min-w-0">
                         <h4 className="text-xs xs:text-sm font-bold line-clamp-1">{translate(item.title)}</h4>

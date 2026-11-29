@@ -81,6 +81,9 @@ function WooZoom({ src, alt }: { src: string; alt: string }) {
             alt={alt}
             width={500}
             height={500}
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
             onError={() => setHasError(true)}
             className={`w-full h-full object-contain select-none transition-transform duration-150 ease-out pointer-events-none ${hasFrame ? '' : 'mix-blend-multiply'}`}
             draggable={false}
@@ -600,7 +603,9 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                                 src={thumbSrc}
                                 alt={`${mainImageAlt} ${i + 1}`}
                                 fill
-                                unoptimized
+                                quality={75}
+                                loading="lazy"
+                                decoding="async"
                                 className="object-contain mix-blend-multiply"
                                 sizes="(max-width: 768px) 25vw, 150px"
                                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}

@@ -4,7 +4,46 @@ import ProductsPageClient from './ProductsPageClient'
 import { getServerSiteUrl } from '@/lib/seo'
 
 interface PageParams {
-  searchParams: Promise<{ lang?: string; q?: string; category?: string }>
+  searchParams: Promise<{ lang?: string; q?: string; search?: string; category?: string; page?: string }>
+}
+
+const PRODUCTS_LIMIT = 24
+
+async function getInitialProductsData(params: { page: number; category: string; search: string }) {
+  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  if (!baseUrl) {
+    return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
+  }
+  const cleanUrl = baseUrl.replace(/\/+$/, '')
+  const catQuery = params.category ? `&categoryId=${encodeURIComponent(params.category)}` : ''
+  const searchQuery = params.search ? `&q=${encodeURIComponent(params.search)}` : ''
+  try {
+    const [prodRes, catRes] = await Promise.all([
+      fetch(`${cleanUrl}/api/products?page=${params.page}&limit=${PRODUCTS_LIMIT}&sortBy=default${catQuery}${searchQuery}`, {
+        next: { revalidate: 120 },
+        signal: AbortSignal.timeout(8000),
+      }),
+      fetch(`${cleanUrl}/api/categories`, {
+        next: { revalidate: 300 },
+        signal: AbortSignal.timeout(8000),
+      }),
+    ])
+    if (!prodRes.ok || !catRes.ok) {
+      return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
+    }
+    const prodData = await prodRes.json()
+    const catData = await catRes.json()
+    return {
+      items: Array.isArray(prodData?.items) ? prodData.items : [],
+      total: Number(prodData?.total) || 0,
+      maxPrice: Number(prodData?.maxPrice) || 5000,
+      categories: Array.isArray(catData) ? catData : [],
+      loaded: true,
+    }
+  } catch (error) {
+    console.error('Error fetching products page data on server:', error)
+    return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
+  }
 }
 
 // Server-side generateMetadata for SEO
@@ -60,8 +99,29 @@ export async function generateMetadata({ searchParams }: PageParams): Promise<Me
   }
 }
 
-export default async function ProductsPage() {
+export default async function ProductsPage({ searchParams }: PageParams) {
+  const resolved = await searchParams
+  const rawPage = parseInt(resolved.page || '1', 10)
+  const initialPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1
+  const initialCategory = (resolved.category || '').trim()
+  const initialSearch = (resolved.search || resolved.q || '').trim()
+
+  const initial = await getInitialProductsData({
+    page: initialPage,
+    category: initialCategory,
+    search: initialSearch,
+  })
+
   return (
-    <ProductsPageClient />
+    <ProductsPageClient
+      initialProducts={initial.items}
+      initialTotal={initial.total}
+      initialMaxPrice={initial.maxPrice}
+      initialCategories={initial.categories}
+      initialLoaded={initial.loaded}
+      initialPage={initialPage}
+      initialCategory={initialCategory}
+      initialSearch={initialSearch}
+    />
   )
 }

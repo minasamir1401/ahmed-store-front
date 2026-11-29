@@ -10,6 +10,11 @@ const nextConfig = {
     proxyClientMaxBodySize: '202mb',
   },
   images: {
+    formats: ['image/webp'],
+    qualities: [75, 80, 85],
+    deviceSizes: [640, 750, 828, 1080, 1200, 1600],
+    imageSizes: [64, 96, 128, 256, 384, 480],
+    minimumCacheTTL: 2592000,
     remotePatterns: [
       { protocol: 'https', hostname: '**' },
       { protocol: 'http', hostname: 'localhost' },
@@ -17,6 +22,9 @@ const nextConfig = {
     localPatterns: [
       {
         pathname: '/uploads/**',
+      },
+      {
+        pathname: '/api/catalog/image/**',
       },
       {
         pathname: '/**',
@@ -33,6 +41,15 @@ const nextConfig = {
         source: '/(frame.png|frame.webp|logo-header.jpg|favicon.ico)',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=2592000, stale-while-revalidate=86400' },
+        ],
+      },
+      {
+        source: '/uploads/product-frames/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'Access-Control-Allow-Origin', value: '*' },
+          { key: 'Access-Control-Allow-Methods', value: 'GET, HEAD, OPTIONS' },
+          { key: 'Cross-Origin-Resource-Policy', value: 'cross-origin' },
         ],
       },
       {

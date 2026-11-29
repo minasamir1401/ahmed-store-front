@@ -52,10 +52,15 @@ test('SEO image URLs preserve revision queries and encoded filenames without dou
 test('saved merged files display directly in mixed galleries without changing the original gallery order', () => {
   const front = `/uploads/product-frames/v2-${'a'.repeat(64)}.jpg`;
   const side = `/uploads/product-frames/v3-${'b'.repeat(64)}.jpg`;
-  const partial = { ...product, image: front, images: JSON.stringify(['/uploads/old-back.jpg', side]) };
+  const webpFront = `/uploads/product-frames/v3-${'c'.repeat(64)}.webp`;
+  const webpSide = `/uploads/product-frames/v2-${'d'.repeat(64)}.webp`;
+  const partial = { ...product, image: front, images: JSON.stringify(['/uploads/old-back.jpg', side, webpSide]) };
   const urls = Array.from(productDisplayImages(partial));
   assert.equal(urls[0], front);
   assert.match(urls[1], /^\/api\/catalog\/image\/product-a\/gallery\/0\.jpg\?/);
   assert.equal(urls[2], side);
+  assert.equal(urls[3], webpSide);
   assert.equal(savedProductImagePreview(partial, side), side);
+  assert.equal(savedProductImagePreview(partial, webpSide), webpSide);
+  assert.equal(productDisplayImages({ ...product, image: webpFront, images: '' })[0], webpFront);
 });

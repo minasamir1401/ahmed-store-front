@@ -2,6 +2,7 @@
 
 import React from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { ShoppingCart, Check, Heart, Star } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { cn } from '@/lib/utils'
@@ -29,11 +30,31 @@ interface ProductCardProps {
   discountType?: string | null
   discountValue?: number | null
   desc?: string | null
+  priority?: boolean
 }
 
-export default function ProductCard({ id, title, titleEn, price, oldPrice, image, images, updatedAt, imageUpdatedAt, imageAlt, imageWidth, imageHeight, tag, discountType, discountValue, desc }: ProductCardProps) {
+export default function ProductCard({
+  id,
+  title,
+  titleEn,
+  price,
+  oldPrice,
+  image,
+  images,
+  updatedAt,
+  imageUpdatedAt,
+  imageAlt,
+  imageWidth,
+  imageHeight,
+  tag,
+  discountType,
+  discountValue,
+  desc,
+  priority = false,
+}: ProductCardProps) {
   const [isAdded, setIsAdded] = React.useState(false)
   const [isHovered, setIsHovered] = React.useState(false)
+  const [fallbackImage, setFallbackImage] = React.useState<string | null>(null)
   const [failedImage, setFailedImage] = React.useState<string | null>(null)
   const { addToCart } = useCart()
   const { toggleWishlist, isInWishlist } = useWishlist()
@@ -57,9 +78,9 @@ export default function ProductCard({ id, title, titleEn, price, oldPrice, image
   const handleAdd = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    
+
     addToCart({ id, title: getBilingualTitle(), price, image, quantity: 1 })
-    
+
     // Track AddToCart event
     trackAddToCart({ id, title: displayTitle, price, image, quantity: 1 })
 
@@ -70,7 +91,7 @@ export default function ProductCard({ id, title, titleEn, price, oldPrice, image
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
-    
+
     // Track AddToWishlist event only when adding (not when removing)
     if (!isFavorite) {
       trackAddToWishlist({ id, title: displayTitle, price, image })
@@ -170,14 +191,38 @@ export default function ProductCard({ id, title, titleEn, price, oldPrice, image
                 />}
                 {/* Product image - constrained inside frame inner box */}
                 <div className={cn('absolute z-[15]', hasFrame ? 'inset-0' : 'top-[6%] bottom-[19.5%] left-[9%] right-[9%]')}>
-                  <img
-                    key={cardImage}
-                    src={cardImage}
-                    alt={imgAlt}
-                    loading="lazy"
-                    className="w-full h-full object-contain pointer-events-none"
-                    onError={() => setFailedImage(cardImage)}
-                  />
+                  {fallbackImage === cardImage ? (
+                    <img
+                      key={`${cardImage}:fallback`}
+                      src={cardImage}
+                      alt={imgAlt}
+                      loading={priority ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="w-full h-full object-contain pointer-events-none"
+                      onError={() => setFailedImage(cardImage)}
+                    />
+                  ) : (
+                    <Image
+                      key={cardImage}
+                      src={cardImage}
+                      alt={imgAlt}
+                      fill
+                      sizes="(max-width: 640px) 46vw, (max-width: 1024px) 30vw, 240px"
+                      quality={80}
+                      loading={priority ? 'eager' : 'lazy'}
+                      fetchPriority={priority ? 'high' : 'auto'}
+                      decoding="async"
+                      unoptimized={/^https?:\/\//i.test(cardImage)}
+                      className="object-contain pointer-events-none"
+                      onError={() => {
+                        if (/^https?:\/\//i.test(cardImage)) {
+                          setFailedImage(cardImage)
+                        } else {
+                          setFallbackImage(cardImage)
+                        }
+                      }}
+                    />
+                  )}
                 </div>
               </>
             ) : (

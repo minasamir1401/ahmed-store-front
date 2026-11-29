@@ -25,20 +25,18 @@ function SkeletonCard() {
 }
 
 const containerVariants: any = {
-  hidden: { opacity: 0 },
+  hidden: { opacity: 1 },
   show: {
     opacity: 1,
-    transition: { staggerChildren: 0.045, delayChildren: 0.05 }
   }
 }
 
 const cardVariants: any = {
-  hidden: { opacity: 0, y: 24, scale: 0.96 },
+  hidden: { opacity: 1, y: 0, scale: 1 },
   show: {
     opacity: 1,
     y: 0,
     scale: 1,
-    transition: { type: 'spring', stiffness: 130, damping: 16 }
   }
 }
 
@@ -403,30 +401,52 @@ function FilterSidebar({
   )
 }
 
+interface ProductsPageClientProps {
+  initialProducts?: any[]
+  initialTotal?: number
+  initialMaxPrice?: number
+  initialCategories?: any[]
+  initialLoaded?: boolean
+  initialPage?: number
+  initialCategory?: string
+  initialSearch?: string
+}
+
 // ── Main ProductsContent ───────────────────────────────────────────────────
-function ProductsContent() {
+function ProductsContent({
+  initialProducts = [],
+  initialTotal = 0,
+  initialMaxPrice = 5000,
+  initialCategories = [],
+  initialLoaded = false,
+  initialPage = 1,
+  initialCategory = '',
+  initialSearch = '',
+}: ProductsPageClientProps) {
   const { language, t, dir, translate } = useLanguage()
   const searchParams = useSearchParams()
   const router = useRouter()
-  const initialCategory = searchParams.get('category')
-  const searchQuery = searchParams.get('search') || ''
+  const initialCategoryParam = searchParams.get('category') ?? initialCategory
+  const searchQuery = searchParams.get('search') || searchParams.get('q') || initialSearch
 
-  const [products, setProducts] = React.useState<any[]>([])
-  const [categories, setCategories] = React.useState<any[]>([])
-  const [loading, setLoading] = React.useState(true)
+  const [products, setProducts] = React.useState<any[]>(() =>
+    initialLoaded ? sortProductsForDisplay(initialProducts, 'default') : []
+  )
+  const [categories, setCategories] = React.useState<any[]>(initialCategories)
+  const [loading, setLoading] = React.useState(!initialLoaded)
   const [error, setError] = React.useState<string | null>(null)
   const [showMobileFilter, setShowMobileFilter] = React.useState(false)
 
   // Filter state
   const [selectedCats, setSelectedCats] = React.useState<string[]>(
-    initialCategory ? [initialCategory] : []
+    initialCategoryParam ? [initialCategoryParam] : []
   )
   const [sortBy, setSortBy] = React.useState<string>('default')
-  const [priceRange, setPriceRange] = React.useState<[number, number]>([0, 5000])
-  const [priceValue, setPriceValue] = React.useState<[number, number]>([0, 5000])
+  const [priceRange, setPriceRange] = React.useState<[number, number]>([0, initialMaxPrice || 5000])
+  const [priceValue, setPriceValue] = React.useState<[number, number]>([0, initialMaxPrice || 5000])
 
   const [isPriceModified, setIsPriceModified] = React.useState(false)
-  const prevPriceValue = React.useRef<[number, number]>([0, 5000])
+  const prevPriceValue = React.useRef<[number, number]>([0, initialMaxPrice || 5000])
 
   // Pagination states
   const pageParam = searchParams.get('page')
@@ -435,24 +455,24 @@ function ProductsContent() {
       const p = parseInt(pageParam, 10)
       if (p > 0) return p
     }
-    if (typeof window !== 'undefined') {
-      const saved = sessionStorage.getItem('vitahub_last_products_page')
-      if (saved) {
-        const p = parseInt(saved, 10)
-        if (p > 0) return p
-      }
-    }
-    return 1
+    return initialPage > 0 ? initialPage : 1
   })
-  const [totalProducts, setTotalProducts] = React.useState(0)
+  const [totalProducts, setTotalProducts] = React.useState(initialTotal)
   const LIMIT = 24
+  const skipNextFetchRef = React.useRef(initialLoaded)
 
-  // Ensure URL reflects restored page on initial load if present from session
+  // Restore saved pagination after hydration so SSR and initial client markup always match.
   React.useEffect(() => {
-    if (currentPage > 1 && !searchParams.get('page') && typeof window !== 'undefined') {
-      const url = new URL(window.location.href)
-      url.searchParams.set('page', String(currentPage))
-      window.history.replaceState(null, '', url.toString())
+    if (!pageParam && typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem('vitahub_last_products_page')
+      const savedPage = saved ? parseInt(saved, 10) : 0
+      if (savedPage > 1 && savedPage !== currentPage) {
+        skipNextFetchRef.current = false
+        const url = new URL(window.location.href)
+        url.searchParams.set('page', String(savedPage))
+        window.history.replaceState(null, '', url.toString())
+        setCurrentPage(savedPage)
+      }
     }
   }, [])
 
@@ -565,6 +585,11 @@ function ProductsContent() {
 
     // Skip redundant fetch if priceValue was updated automatically to match the backend's dynamic maxPrice
     if (priceChanged && !isPriceModified) {
+      return
+    }
+
+    if (skipNextFetchRef.current) {
+      skipNextFetchRef.current = false
       return
     }
 
@@ -808,9 +833,9 @@ function ProductsContent() {
                   animate="show"
                   className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"
                 >
-                  {products.map((product) => (
+                  {products.map((product, index) => (
                     <motion.div key={product.id} variants={cardVariants}>
-                      <ProductCard {...product} />
+                      <ProductCard {...product} priority={index < 4} />
                     </motion.div>
                   ))}
                 </motion.div>
@@ -863,7 +888,7 @@ function ProductsContent() {
 }
 
 // ── Page Export ────────────────────────────────────────────────────────────
-export default function ProductsPageClient() {
+export default function ProductsPageClient(props: ProductsPageClientProps) {
   return (
     <>
       <Header />
@@ -882,7 +907,7 @@ export default function ProductsPageClient() {
           </div>
         </main>
       }>
-        <ProductsContent />
+        <ProductsContent {...props} />
       </Suspense>
       <Footer />
     </>

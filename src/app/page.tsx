@@ -106,7 +106,7 @@ export default async function Home() {
         price: p.price,
         oldPrice: p.oldPrice || null,
         image: p.image,
-        images: p.images || null,
+        images: p.image ? null : (p.images || null),
         updatedAt: p.updatedAt || null,
         imageUpdatedAt: p.imageUpdatedAt || null,
         imageAlt: p.imageAlt || null,

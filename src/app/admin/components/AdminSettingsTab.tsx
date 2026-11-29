@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { META_PIXEL_ID } from '@/lib/meta-pixel';
 import ProductFramesPanel from './ProductFramesPanel';
+import ImageWebpOptimizerPanel from './ImageWebpOptimizerPanel';
 import { Loader2, CheckCircle2, Upload, Plus, Edit2, Trash2, Eye, Search, Smartphone, Shield, LogIn, Lock as LockIcon, Database, DownloadCloud, Sparkles, Mail, Send, Truck, ArrowRight, ShieldCheck, Zap, Archive, Share2, Copy, Check, ExternalLink } from 'lucide-react';
 
 
@@ -349,6 +350,12 @@ export default function AdminSettingsTab(props: any) {
 
                   <ProductFramesPanel
                     endpoint={`${BACKEND_API}/api/admin/settings/product-frames`}
+                    request={fetchWithAdminAuth}
+                    blocked={backupLoading || restoreLoading || cleanLoading}
+                  />
+
+                  <ImageWebpOptimizerPanel
+                    endpoint={`${BACKEND_API}/api/admin/settings/image-webp`}
                     request={fetchWithAdminAuth}
                     blocked={backupLoading || restoreLoading || cleanLoading}
                   />

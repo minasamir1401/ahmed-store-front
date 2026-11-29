@@ -212,9 +212,8 @@ export default function HomeClient({
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               
               <motion.div 
-                initial={{ opacity: 0, y: 30 }}
+                initial={false}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8 }}
                 className="lg:col-span-2 rounded-2xl sm:rounded-[2.5rem] overflow-hidden relative shadow-md hover-shine border border-slate-100 glow-primary-hover aspect-[2/1] sm:aspect-[2/1] lg:aspect-auto lg:h-[440px]"
                 style={{ background: '#e8f5f0' }}
               >
@@ -287,7 +286,10 @@ export default function HomeClient({
                                     <Image 
                                       src={slideImage} 
                                       fill
-                                      priority
+                                      preload={currentSlide === 0}
+                                      loading="eager"
+                                      fetchPriority="high"
+                                      quality={80}
                                       className="object-cover" 
                                       sizes="(max-width: 1024px) 100vw, 66vw"
                                       alt={slideAlt}
@@ -304,7 +306,10 @@ export default function HomeClient({
                                   <Image 
                                     src={slideImage} 
                                     fill
-                                    priority
+                                    preload={currentSlide === 0}
+                                    loading="eager"
+                                    fetchPriority="high"
+                                    quality={80}
                                     className="object-cover group-hover:scale-[1.01] transition-transform duration-500" 
                                     sizes="(max-width: 1024px) 100vw, 66vw"
                                     alt={slideAlt}
@@ -353,7 +358,10 @@ export default function HomeClient({
                           <Image 
                             src={heroImg} 
                             fill
-                            priority
+                            preload
+                            loading="eager"
+                            fetchPriority="high"
+                            quality={80}
                             className="object-cover group-hover:scale-[1.01] transition-transform duration-500" 
                             sizes="(max-width: 1024px) 100vw, 66vw"
                             alt={heroAlt}
@@ -398,12 +406,14 @@ export default function HomeClient({
                         
                         <div className="absolute inset-0 w-full h-full">
                           <MotionImage 
-                            initial={{ scale: 1.1, opacity: 0 }}
+                            initial={false}
                             animate={{ scale: 1, opacity: 1 }}
-                            transition={{ duration: 1 }}
                             src={heroImg} 
                             fill
-                            priority
+                            preload
+                            loading="eager"
+                            fetchPriority="high"
+                            quality={80}
                             className="object-cover" 
                             sizes="(max-width: 1024px) 100vw, 66vw"
                             alt={heroAlt}
@@ -422,9 +432,8 @@ export default function HomeClient({
 
               <div className="grid grid-cols-2 lg:flex lg:flex-col gap-3 sm:gap-4 lg:gap-6 lg:h-[440px]">
                 <motion.div
-                  initial={{ opacity: 0, x: dir === 'rtl' ? -30 : 30 }}
+                  initial={false}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.8, delay: 0.2 }}
                   className="w-full aspect-[2/1] lg:aspect-auto lg:flex-1"
                 >
                   <Link href={hero?.side1Link || '/categories'} className="h-full w-full rounded-2xl sm:rounded-[2rem] overflow-hidden relative flex items-center bg-[#f0f7f4] border border-slate-100/50 shadow-sm hover:shadow-md hover:scale-[1.02] transition-all group block">
@@ -433,7 +442,9 @@ export default function HomeClient({
                         <Image 
                           src={translate(hero.side1Image)} 
                           fill 
-                          priority
+                          loading="eager"
+                          fetchPriority="high"
+                          quality={80}
                           className="object-cover opacity-100 group-hover:scale-105 transition-transform duration-500" 
                           sizes="(max-width: 1024px) 50vw, 33vw" 
                           alt="Categories Banner" 
@@ -456,9 +467,8 @@ export default function HomeClient({
                 </motion.div>
 
                 <motion.div
-                  initial={{ opacity: 0, x: dir === 'rtl' ? -30 : 30 }}
+                  initial={false}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.8, delay: 0.3 }}
                   className="w-full aspect-[2/1] lg:aspect-auto lg:flex-1"
                 >
                   <Link href={hero?.side2Link || '/offers'} className="h-full w-full rounded-2xl sm:rounded-[2rem] overflow-hidden relative flex items-center bg-[#faf5f0] border border-slate-100/50 shadow-sm hover:shadow-md hover:scale-[1.02] transition-all group block">
@@ -467,6 +477,9 @@ export default function HomeClient({
                         <Image 
                           src={translate(hero.side2Image)} 
                           fill 
+                          loading="eager"
+                          fetchPriority="high"
+                          quality={80}
                           className="object-cover opacity-100 group-hover:scale-105 transition-transform duration-500" 
                           sizes="(max-width: 1024px) 50vw, 33vw" 
                           alt="Offers Banner" 
@@ -563,6 +576,8 @@ export default function HomeClient({
                             <SafeImage 
                               src={img}
                               fill
+                              loading={idx < 6 ? 'eager' : 'lazy'}
+                              quality={80}
                               className="object-cover group-hover:scale-110 transition-transform duration-700"
                               sizes="(max-width: 640px) 140px, 180px"
                               alt={title}
@@ -699,33 +714,15 @@ export default function HomeClient({
                 ))}
               </div>
             ) : (
-              <motion.div 
-                initial="hidden"
-                whileInView="show"
-                viewport={{ once: true }}
-                variants={{
-                  hidden: { opacity: 0 },
-                  show: {
-                    opacity: 1,
-                    transition: {
-                      staggerChildren: 0.06
-                    }
-                  }
-                }}
+              <div 
                 className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-6"
               >
-                {products.map((p) => (
-                  <motion.div 
-                    key={p.id}
-                    variants={{
-                      hidden: { opacity: 0, y: 35 },
-                      show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 100, damping: 15 } }
-                    }}
-                  >
-                    <ProductCard {...p} />
-                  </motion.div>
+                {products.map((p, idx) => (
+                  <div key={p.id}>
+                    <ProductCard {...p} priority={idx < 4} />
+                  </div>
                 ))}
-              </motion.div>
+              </div>
             )}
 
             <motion.div 
@@ -986,7 +983,7 @@ function CategoryProductRow({ category, products, language, t, translate, dir }:
   if (products.length === 0) return null
 
   return (
-    <div className="mb-14 relative group/row">
+    <div className="mb-14 relative group/row [content-visibility:auto] [contain-intrinsic-size:0_460px]">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <h3 className="text-lg sm:text-2xl font-black text-slate-800 border-r-4 border-primary pr-3 leading-none">

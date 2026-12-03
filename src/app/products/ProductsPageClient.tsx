@@ -4,6 +4,7 @@ import React, { Suspense } from 'react'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
 import ProductCard from '@/components/ProductCard'
+import Pagination from '@/components/Pagination'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { SlidersHorizontal, PackageSearch, X, ChevronDown, LayoutGrid, Tag, ArrowUpDown, SlidersVertical } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -840,44 +841,13 @@ function ProductsContent({
                   ))}
                 </motion.div>
 
-                {/* Pagination Controls */}
-                {totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-2 mt-12" dir={dir}>
-                    <button
-                      disabled={currentPage === 1}
-                      onClick={() => handlePageChange(Math.max(currentPage - 1, 1))}
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-[#e8f0ed] text-gray-600 hover:bg-[#f7fbf9] disabled:opacity-40 disabled:hover:bg-white transition-all cursor-pointer"
-                    >
-                      {language === 'ar' ? 'السابق' : 'Previous'}
-                    </button>
-
-                    {Array.from({ length: totalPages }).map((_, idx) => {
-                      const pageNumber = idx + 1
-                      const isCurrent = pageNumber === currentPage
-                      return (
-                        <button
-                          key={pageNumber}
-                          onClick={() => handlePageChange(pageNumber)}
-                          className={`w-9 h-9 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center ${
-                            isCurrent
-                              ? 'bg-primary text-white shadow-md shadow-emerald-700/10'
-                              : 'bg-white border border-[#e8f0ed] text-gray-600 hover:bg-[#f7fbf9]'
-                          }`}
-                        >
-                          {pageNumber}
-                        </button>
-                      )
-                    })}
-
-                    <button
-                      disabled={currentPage === totalPages}
-                      onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))}
-                      className="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-[#e8f0ed] text-gray-600 hover:bg-[#f7fbf9] disabled:opacity-40 disabled:hover:bg-white transition-all cursor-pointer"
-                    >
-                      {language === 'ar' ? 'التالي' : 'Next'}
-                    </button>
-                  </div>
-                )}
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={handlePageChange}
+                  language={language}
+                  dir={dir}
+                />
               </>
             )}
           </div>

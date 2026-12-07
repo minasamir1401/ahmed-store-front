@@ -142,3 +142,11 @@ test('default Meta Pixel ID matches the active catalog dataset 2785073648526058'
   vm.runInContext(compiledPixel, overrideCtx);
   assert.equal(overrideCtx.exports.META_PIXEL_ID, '999999');
 });
+
+test('product page schema uses catalog JPEG images and matches catalog retailer ID in sku', () => {
+  const pageSource = fs.readFileSync(path.join(root, 'src/app/product/[id]/page.tsx'), 'utf8');
+  assert.match(pageSource, /productCatalogImages\(product\)/);
+  assert.match(pageSource, /const skuValue = product\.id/);
+  assert.match(pageSource, /const mpnValue = explicitMpn \|\| explicitSku \|\| product\.id/);
+  assert.match(pageSource, /"image": seoImages/);
+});

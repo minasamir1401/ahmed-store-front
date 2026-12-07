@@ -121,6 +121,28 @@ export const productDisplayImages = (product: StoredProductImages): string[] => 
   ]
 }
 
+// External crawlers (Meta Catalog, OpenGraph, Pixel Microdata) reject WebP; serve normalized catalog JPEGs.
+export const productCatalogImages = (product: StoredProductImages): string[] => {
+  if (!product.id) return [product.image || '', ...parseImageList(product.images)].filter(Boolean)
+  const base = `/api/catalog/image/${encodeURIComponent(product.id)}`
+  const version = productImageVersion(product)
+  const catalogUrl = (catalogPath: string) => withImageVersion(`${catalogPath}?format=square-v1`, version)
+  const seen = new Set(product.image ? [product.image.trim()] : [])
+  const gallery = parseImageList(product.images)
+    .slice(0, 10)
+    .map((source, index) => {
+      const clean = source.trim()
+      if (!clean || seen.has(clean)) return null
+      seen.add(clean)
+      return catalogUrl(`${base}/gallery/${index}.jpg`)
+    })
+    .filter((url): url is string => Boolean(url))
+  return [
+    ...(product.image ? [catalogUrl(`${base}.jpg`)] : []),
+    ...gallery,
+  ]
+}
+
 // An unsaved replacement must preview the new source, never the old cached image.
 export const savedProductImagePreview = (product: StoredProductImages | null | undefined, source: string): string => {
   if (!product?.id || !source) return source

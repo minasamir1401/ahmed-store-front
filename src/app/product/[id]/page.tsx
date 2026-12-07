@@ -1,7 +1,7 @@
 import ProductPageClient from './ProductPageClient'
 import type { Metadata } from 'next'
 import { cache } from 'react'
-import { absoluteProductImageUrl, productImageAlt, productDisplayImages } from '@/lib/product-images'
+import { absoluteProductImageUrl, productImageAlt, productCatalogImages } from '@/lib/product-images'
 import { getServerSiteUrl as getSiteUrl } from '@/lib/seo'
 import { getProductIdFromParam, getProductUrlParam } from '@/lib/slug'
 import { redirect } from 'next/navigation'
@@ -111,8 +111,11 @@ const productSeoDescription = (product: ProductData, isEn: boolean) => {
   return limitSeoText(description, 155)
 }
 
-const productSeoImage = (product: ProductData, siteUrl: string) => {
-  return absoluteProductImageUrl(productDisplayImages(product)[0], siteUrl) || `${siteUrl}/logo-header.jpg`
+const productSeoImages = (product: ProductData, siteUrl: string): string[] => {
+  const urls = productCatalogImages(product)
+    .map((src) => absoluteProductImageUrl(src, siteUrl))
+    .filter(Boolean)
+  return urls.length > 0 ? urls : [`${siteUrl}/logo-header.jpg`]
 }
 
 // dynamic SEO metadata generation on the server
@@ -142,7 +145,8 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
     }
   }
 
-  const imageUrl = productSeoImage(product, siteUrl)
+  const seoImages = productSeoImages(product, siteUrl)
+  const primaryImageUrl = seoImages[0]
   const imageAlt = productImageAlt(product, product.title)
   const title = productSeoTitle(product, isEn)
   const description = productSeoDescription(product, isEn)
@@ -170,16 +174,17 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       siteName: 'The VitaHub',
       locale: isEn ? 'en_US' : 'ar_EG',
       type: 'website',
-      images: [
-        {
-          url: imageUrl,
-          secureUrl: imageUrl,
-          width: product.imageWidth || 800,
-          height: product.imageHeight || 800,
-          alt: imageAlt,
-          type: imageUrl.toLowerCase().includes('.webp') ? 'image/webp' : 'image/jpeg',
+      images: seoImages.map((url, index) => {
+        const isCatalogJpeg = url.includes('/api/catalog/image/')
+        return {
+          url,
+          secureUrl: url,
+          width: isCatalogJpeg ? 1024 : (product.imageWidth || 800),
+          height: isCatalogJpeg ? 1024 : (product.imageHeight || 800),
+          alt: index === 0 ? imageAlt : `${imageAlt} ${index + 1}`,
+          type: url.toLowerCase().includes('.webp') ? 'image/webp' : 'image/jpeg',
         }
-      ]
+      })
     },
     other: {
       'product:price:amount': String(product.price),
@@ -196,7 +201,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       card: 'summary_large_image',
       title,
       description,
-      images: [imageUrl],
+      images: [primaryImageUrl],
     }
   }
 }
@@ -223,7 +228,7 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
   let breadcrumbData: JsonLd | null = null
 
   if (product) {
-    const seoImage = productSeoImage(product, siteUrl)
+    const seoImages = productSeoImages(product, siteUrl)
     
     let specs: ProductSpec[] = []
     try {
@@ -237,9 +242,12 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
     
     const specLabel = (spec: ProductSpec) => typeof spec.label === 'string' ? spec.label.toUpperCase() : ''
     const specText = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
-    const skuValue = specText(specs.find((s) => specLabel(s).includes('SKU'))?.value) || product.id
+    const explicitSku = specText(specs.find((s) => specLabel(s).includes('SKU'))?.value)
     const gtinValue = specText(specs.find((s) => specLabel(s).includes('GTIN') || specLabel(s).includes('BARCODE') || (s.label || '').includes('باركود'))?.value)
-    const mpnValue = specText(specs.find((s) => specLabel(s).includes('MPN') || specLabel(s).includes('MODEL') || (s.label || '').includes('موديل'))?.value) || product.id
+    const explicitMpn = specText(specs.find((s) => specLabel(s).includes('MPN') || specLabel(s).includes('MODEL') || (s.label || '').includes('موديل'))?.value)
+    // Align JSON-LD sku with catalog <g:id> and Pixel content_ids so Meta Microdata matches catalog items.
+    const skuValue = product.id
+    const mpnValue = explicitMpn || explicitSku || product.id
 
     const ratingSeed = product.id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)
     const ratingValue = (4.6 + (ratingSeed % 4) * 0.1).toFixed(1)
@@ -249,7 +257,7 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
       "@context": "https://schema.org/",
       "@type": "Product",
       "name": isEn ? (product.titleEn || product.title) : product.title,
-      "image": [seoImage],
+      "image": seoImages,
       "alternateName": product.imageAlt || product.titleEn || product.title,
       "description": productSeoDescription(product, isEn),
       "sku": skuValue,

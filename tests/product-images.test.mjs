@@ -8,7 +8,7 @@ const context = vm.createContext({ exports: {}, URL });
 vm.runInContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/product-images.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, context);
-const { productDisplayImages, savedProductImagePreview, absoluteProductImageUrl } = context.exports;
+const { productDisplayImages, productCatalogImages, savedProductImagePreview, absoluteProductImageUrl } = context.exports;
 const product = { id: 'product-a', image: 'http://remote.example/front.png', images: '["https://remote.example/back.avif","/uploads/جانب.jpg"]', updatedAt: '2026-10-24T00:00:00Z' };
 
 test('saved product main and gallery images use first-party JPEG URLs, including legacy galleries', () => {
@@ -63,4 +63,20 @@ test('saved merged files display directly in mixed galleries without changing th
   assert.equal(savedProductImagePreview(partial, side), side);
   assert.equal(savedProductImagePreview(partial, webpSide), webpSide);
   assert.equal(productDisplayImages({ ...product, image: webpFront, images: '' })[0], webpFront);
+});
+
+test('catalog metadata images always resolve to deduplicated 1024px JPEG endpoints even when framed files are WebP', () => {
+  const webpFront = `/uploads/product-frames/v3-${'c'.repeat(64)}.webp`;
+  const webpBack = `/uploads/product-frames/v3-${'d'.repeat(64)}.webp`;
+  const framedProduct = {
+    id: 'prod-webp-1',
+    image: webpFront,
+    images: JSON.stringify([webpFront, webpBack, webpBack]),
+    updatedAt: '2026-12-06T20:20:27.294Z',
+  };
+  const urls = Array.from(productCatalogImages(framedProduct));
+  assert.deepEqual(urls, [
+    `/api/catalog/image/prod-webp-1.jpg?format=square-v1&v=${Date.parse(framedProduct.updatedAt)}`,
+    `/api/catalog/image/prod-webp-1/gallery/1.jpg?format=square-v1&v=${Date.parse(framedProduct.updatedAt)}`,
+  ]);
 });

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cairo, Outfit } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import FloatingActions from "@/components/FloatingActions";
 import BottomNav from "@/components/BottomNav";
@@ -7,16 +7,16 @@ import CookieConsent from "@/components/CookieConsent";
 import { getServerSiteUrl } from "@/lib/seo";
 import { META_PIXEL_ID } from "@/lib/meta-pixel";
 
-const cairo = Cairo({
-  subsets: ["arabic", "latin"],
-  weight: ["300", "400", "600", "700", "900"],
+const cairo = localFont({
+  src: "./fonts/cairo-variable.woff2",
+  weight: "200 1000",
   display: "swap",
   variable: "--font-cairo",
 });
 
-const outfit = Outfit({
-  subsets: ["latin"],
-  weight: ["400", "600", "800", "900"],
+const outfit = localFont({
+  src: "./fonts/outfit-variable.woff2",
+  weight: "100 900",
   display: "swap",
   variable: "--font-outfit",
 });

@@ -177,7 +177,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
           width: product.imageWidth || 800,
           height: product.imageHeight || 800,
           alt: imageAlt,
-          type: 'image/jpeg',
+          type: imageUrl.toLowerCase().includes('.webp') ? 'image/webp' : 'image/jpeg',
         }
       ]
     },

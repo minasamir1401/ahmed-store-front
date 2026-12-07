@@ -128,3 +128,17 @@ test('CSP permits Meta event transport with the existing restricted allowlist', 
   assert.ok(connect.includes('https://connect.facebook.net'));
   assert.ok(!connect.includes('*'));
 });
+
+test('default Meta Pixel ID matches the active catalog dataset 2785073648526058', () => {
+  const pixelSource = fs.readFileSync(path.join(root, 'src/lib/meta-pixel.ts'), 'utf8');
+  const compiledPixel = ts.transpileModule(pixelSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 },
+  }).outputText;
+  const ctx = vm.createContext({ exports: {}, process: { env: {} } });
+  vm.runInContext(compiledPixel, ctx);
+  assert.equal(ctx.exports.META_PIXEL_ID, '2785073648526058');
+
+  const overrideCtx = vm.createContext({ exports: {}, process: { env: { NEXT_PUBLIC_FACEBOOK_PIXEL_ID: '999999' } } });
+  vm.runInContext(compiledPixel, overrideCtx);
+  assert.equal(overrideCtx.exports.META_PIXEL_ID, '999999');
+});

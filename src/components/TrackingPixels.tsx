@@ -5,13 +5,31 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import Script from 'next/script'
 import { trackPageView, trackSearch } from '@/lib/tracking'
 
-function TrackingPixelsContent() {
+interface TrackingPixelsProps {
+  googleAnalyticsId?: string
+  tiktokPixelId?: string
+  snapchatPixelId?: string
+}
+
+const GOOGLE_ID_RE = /^(G|GT|AW|DC)-[A-Z0-9]{4,32}$/i
+const PIXEL_ID_RE = /^[A-Za-z0-9_-]{4,64}$/
+
+function sanitizeId(value: string | undefined, pattern: RegExp): string {
+  const trimmed = (value || '').trim()
+  return pattern.test(trimmed) ? trimmed : ''
+}
+
+function TrackingPixelsContent({
+  googleAnalyticsId = '',
+  tiktokPixelId = '',
+  snapchatPixelId = '',
+}: TrackingPixelsProps) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
 
-  const googleId = process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID
-  const tiktokId = process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID
-  const snapchatId = process.env.NEXT_PUBLIC_SNAPCHAT_PIXEL_ID
+  const googleId = sanitizeId(googleAnalyticsId || process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID, GOOGLE_ID_RE)
+  const tiktokId = sanitizeId(tiktokPixelId || process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID, PIXEL_ID_RE)
+  const snapchatId = sanitizeId(snapchatPixelId || process.env.NEXT_PUBLIC_SNAPCHAT_PIXEL_ID, PIXEL_ID_RE)
   // By default, marketing pixels are active so Meta Advantage+ and Catalog events run reliably.
   // Pixels are only suppressed if the user explicitly opted out with 'essential' only.
   const [isOptedOut, setIsOptedOut] = React.useState(false)
@@ -34,36 +52,44 @@ function TrackingPixelsContent() {
 
   // Track page view and search on route/path changes
   useEffect(() => {
-    if (!pathname || pathname.startsWith('/admin') || isOptedOut) return
+    if (!pathname || pathname.startsWith('/admin') || isOptedOut) {
+      if (typeof window !== 'undefined') (window as any).__vhGaId = ''
+      return
+    }
+
+    ;(window as any).__vhGaId = googleId
 
     const searchQuery = searchParams?.get('search') || searchParams?.get('q')
     if (searchQuery && searchQuery.trim()) {
       trackSearch(searchQuery.trim())
     }
 
-    // On initial page load, Meta PageView has already fired from the <head> script.
-    // Skip duplicate Meta PageView on first mount, but still log to backend and other analytics.
+    const url = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : '')
+
+    // On initial page load, Meta PageView (in <head>) and GA4 initial page_view (in afterInteractive config) handle client delivery.
     if (isFirstRender.current) {
       isFirstRender.current = false
-      const url = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : '')
-      trackPageView(url, true)
+      trackPageView(url, {
+        skipFbq: true,
+        skipGtag: Boolean(googleId),
+        eventId: (window as any).__vhInitPvId,
+      })
       return
     }
 
-    const url = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : '')
     trackPageView(url, false)
-  }, [pathname, searchParams, isOptedOut])
+  }, [pathname, searchParams, isOptedOut, googleId])
 
   if (isOptedOut || pathname?.startsWith('/admin')) return null
 
   return (
     <>
 
-      {/* ─── Google Analytics (GA4) ─── */}
+      {/* Google Analytics (GA4) */}
       {googleId && (
         <>
           <Script
-            src={`https://www.googletagmanager.com/gtag/js?id=${googleId}`}
+            src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(googleId)}`}
             strategy="afterInteractive"
           />
           <Script
@@ -72,17 +98,25 @@ function TrackingPixelsContent() {
             dangerouslySetInnerHTML={{
               __html: `
                 window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);}
+                function gtag(){window.dataLayer.push(arguments);}
                 window.gtag = gtag;
+                window.__vhGaId = '${googleId}';
                 gtag('js', new Date());
                 gtag('config', '${googleId}', { send_page_view: false });
+                gtag('event', 'page_view', {
+                  page_path: window.location.pathname + window.location.search,
+                  page_location: window.location.href
+                });
+                while(window.__vhGaQueue && window.__vhGaQueue.length) {
+                  gtag.apply(window, window.__vhGaQueue.shift());
+                }
               `,
             }}
           />
         </>
       )}
 
-      {/* ─── TikTok Pixel ─── */}
+      {/* TikTok Pixel */}
       {tiktokId && (
         <Script
           id="tiktok-pixel"
@@ -98,7 +132,7 @@ function TrackingPixelsContent() {
         />
       )}
 
-      {/* ─── Snapchat Pixel ─── */}
+      {/* Snapchat Pixel */}
       {snapchatId && (
         <>
           <Script
@@ -125,7 +159,7 @@ function TrackingPixelsContent() {
               height="1"
               width="1"
               style={{ display: 'none' }}
-              src={`https://tr.snapchat.com/tb/p?id=${snapchatId}&ev=PAGE_VIEW&noscript=1`}
+              src={`https://tr.snapchat.com/tb/p?id=${encodeURIComponent(snapchatId)}&ev=PAGE_VIEW&noscript=1`}
               alt="Snapchat Tracking Pixel Fallback"
             />
           </noscript>
@@ -135,10 +169,10 @@ function TrackingPixelsContent() {
   )
 }
 
-export default function TrackingPixels() {
+export default function TrackingPixels(props: TrackingPixelsProps) {
   return (
     <Suspense fallback={null}>
-      <TrackingPixelsContent />
+      <TrackingPixelsContent {...props} />
     </Suspense>
   )
 }

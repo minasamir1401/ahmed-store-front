@@ -116,7 +116,28 @@ test('base script recovers pending events even without another user action', () 
   const queue = browser.context.window.fbq.queue;
   assert.deepEqual(Array.from(queue, args => args[1]), ['${fbPixelId}', 'ViewContent', 'PageView']);
   assert.equal(queue[1][3].eventID, 'late-view');
+  assert.equal(queue[2][3].eventID, browser.context.window.__vhInitPvId);
   assert.equal(browser.context.window._fbqQueue.length, 0);
+
+  browser.tracking.trackPageView('/product/a', {
+    skipFbq: true,
+    skipGtag: true,
+    eventId: browser.context.window.__vhInitPvId,
+  });
+  assert.equal(browser.requests.at(-1).eventId, browser.context.window.__vhInitPvId);
+});
+
+test('GA4 queues events before gtag.js initializes and supports runtime GA measurement ID', () => {
+  const browser = createBrowser();
+  browser.context.window.__vhGaId = 'G-TEST12345';
+  browser.tracking.trackViewContent(products[0]);
+  assert.equal(browser.context.window.__vhGaQueue.length, 1);
+  assert.equal(browser.context.window.__vhGaQueue[0][1], 'view_item');
+
+  const gtagCalls = [];
+  browser.context.window.gtag = (...args) => gtagCalls.push(args);
+  browser.tracking.trackPageView('/products', false);
+  assert.deepEqual(gtagCalls.map(c => c[1]), ['view_item', 'page_view']);
 });
 
 test('CSP permits Meta event transport with the existing restricted allowlist', async () => {

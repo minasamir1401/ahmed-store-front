@@ -105,6 +105,32 @@ export const safeFbq = (action: string, eventName: string, params?: any, options
   }
 };
 
+// Safe Google Analytics (gtag) dispatcher with fallback queuing before gtag.js initializes
+const resolveGaId = (): string => {
+  if (process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID) {
+    return process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID;
+  }
+  if (typeof window !== 'undefined' && typeof (window as any).__vhGaId === 'string') {
+    return (window as any).__vhGaId;
+  }
+  return '';
+};
+
+export const safeGtag = (command: string, targetOrEvent: string, params?: any) => {
+  if (typeof window === 'undefined') return;
+  const w = window as any;
+  if (typeof w.gtag === 'function') {
+    while (w.__vhGaQueue && w.__vhGaQueue.length > 0) {
+      const item = w.__vhGaQueue.shift();
+      if (item) w.gtag(item[0], item[1], item[2]);
+    }
+    w.gtag(command, targetOrEvent, params);
+  } else if (resolveGaId()) {
+    w.__vhGaQueue = w.__vhGaQueue || [];
+    w.__vhGaQueue.push([command, targetOrEvent, params]);
+  }
+};
+
 // Helper to generate unique eventId for non-Purchase events
 const generateEventId = (): string => {
   return 'evt_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
@@ -126,7 +152,8 @@ const sendEventToBackend = async (eventName: string, metadata?: any, eventId?: s
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    await fetch(`${BACKEND_API}/api/pixel-events`, {
+    // Use /api/analytics-events to avoid privacy-list filters while the backend keeps /api/pixel-events active.
+    await fetch(`${BACKEND_API}/api/analytics-events`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -143,15 +170,23 @@ const sendEventToBackend = async (eventName: string, metadata?: any, eventId?: s
   }
 };
 
+export type PageViewOptions = boolean | {
+  skipFbq?: boolean;
+  skipGtag?: boolean;
+  eventId?: string;
+};
+
 /**
  * Sends a PageView event to all configured pixels
  */
-export const trackPageView = (url: string, skipFbq: boolean = false) => {
+export const trackPageView = (url: string, optionsOrSkipFbq: PageViewOptions = false) => {
   if (typeof window === 'undefined') return;
 
-  const eventId = generateEventId();
+  const opts = typeof optionsOrSkipFbq === 'boolean' ? { skipFbq: optionsOrSkipFbq } : (optionsOrSkipFbq || {});
+  const skipFbq = Boolean(opts.skipFbq);
+  const skipGtag = Boolean(opts.skipGtag);
+  const eventId = opts.eventId || generateEventId();
 
-  // Store internal analytics; this endpoint does not forward events to Meta CAPI.
   sendEventToBackend('PageView', { path: url }, eventId);
 
   // Meta (Facebook)
@@ -161,9 +196,9 @@ export const trackPageView = (url: string, skipFbq: boolean = false) => {
   }
 
   // Google Analytics
-  const gaId = process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID;
-  if (gaId && typeof (window as any).gtag === 'function') {
-    (window as any).gtag('config', gaId, { page_path: url });
+  const gaId = resolveGaId();
+  if (!skipGtag && gaId) {
+    safeGtag('event', 'page_view', { page_path: url });
     logDebug('Google', 'PageView', { url, gaId });
   }
 
@@ -211,17 +246,17 @@ export const trackViewContent = (product: TrackedProduct) => {
   logDebug('Meta', 'ViewContent', { id: productId, title: product.title, value, eventId });
 
   // Google Analytics
-  if (typeof (window as any).gtag === 'function') {
-    (window as any).gtag('event', 'view_item', {
-      currency,
-      value,
-      items: [{
-        item_id: product.id,
-        item_name: product.title,
-        price: value,
-        quantity: 1
-      }]
-    });
+  safeGtag('event', 'view_item', {
+    currency,
+    value,
+    items: [{
+      item_id: product.id,
+      item_name: product.title,
+      price: value,
+      quantity: 1
+    }]
+  });
+  if (resolveGaId()) {
     logDebug('Google', 'view_item', { id: product.id, title: product.title, value });
   }
 
@@ -271,10 +306,10 @@ export const trackSearch = (searchQuery: string) => {
   logDebug('Meta', 'Search', { search_string: query, eventId });
 
   // Google Analytics
-  if (typeof (window as any).gtag === 'function') {
-    (window as any).gtag('event', 'search', {
-      search_term: query
-    });
+  safeGtag('event', 'search', {
+    search_term: query
+  });
+  if (resolveGaId()) {
     logDebug('Google', 'search', { search_term: query });
   }
 
@@ -328,17 +363,17 @@ export const trackAddToCart = (product: TrackedProduct) => {
   logDebug('Meta', 'AddToCart', { id: productId, title: product.title, value: totalValue, quantity, eventId });
 
   // Google Analytics
-  if (typeof (window as any).gtag === 'function') {
-    (window as any).gtag('event', 'add_to_cart', {
-      currency,
-      value: totalValue,
-      items: [{
-        item_id: product.id,
-        item_name: product.title,
-        price: value,
-        quantity
-      }]
-    });
+  safeGtag('event', 'add_to_cart', {
+    currency,
+    value: totalValue,
+    items: [{
+      item_id: product.id,
+      item_name: product.title,
+      price: value,
+      quantity
+    }]
+  });
+  if (resolveGaId()) {
     logDebug('Google', 'add_to_cart', { id: product.id, title: product.title, value: totalValue, quantity });
   }
 
@@ -400,17 +435,17 @@ export const trackAddToWishlist = (product: TrackedProduct) => {
   logDebug('Meta', 'AddToWishlist', { id: productId, title: product.title, value, eventId });
 
   // Google Analytics
-  if (typeof (window as any).gtag === 'function') {
-    (window as any).gtag('event', 'add_to_wishlist', {
-      currency,
-      value,
-      items: [{
-        item_id: product.id,
-        item_name: product.title,
-        price: value,
-        quantity: 1
-      }]
-    });
+  safeGtag('event', 'add_to_wishlist', {
+    currency,
+    value,
+    items: [{
+      item_id: product.id,
+      item_name: product.title,
+      price: value,
+      quantity: 1
+    }]
+  });
+  if (resolveGaId()) {
     logDebug('Google', 'add_to_wishlist', { id: product.id, title: product.title, value });
   }
 
@@ -473,17 +508,17 @@ export const trackInitiateCheckout = (cart: TrackedProduct[], total: number) => 
   logDebug('Meta', 'InitiateCheckout', { itemIds, value, eventId });
 
   // Google Analytics
-  if (typeof (window as any).gtag === 'function') {
-    (window as any).gtag('event', 'begin_checkout', {
-      currency,
-      value,
-      items: cart.map(i => ({
-        item_id: i.id,
-        item_name: i.title,
-        price: Number(i.price) || 0,
-        quantity: Number(i.quantity) || 1
-      }))
-    });
+  safeGtag('event', 'begin_checkout', {
+    currency,
+    value,
+    items: cart.map(i => ({
+      item_id: i.id,
+      item_name: i.title,
+      price: Number(i.price) || 0,
+      quantity: Number(i.quantity) || 1
+    }))
+  });
+  if (resolveGaId()) {
     logDebug('Google', 'begin_checkout', { itemIds, value });
   }
 
@@ -550,20 +585,20 @@ export const trackPurchase = (order: TrackedOrder) => {
   logDebug('Meta', 'Purchase', { transactionId: order.orderNumber, itemIds, value, eventId });
 
   // Google Analytics
-  if (typeof (window as any).gtag === 'function') {
-    (window as any).gtag('event', 'purchase', {
-      transaction_id: order.orderNumber,
-      value,
-      currency,
-      tax: 0,
-      shipping: Number(order.shippingFee) || 0,
-      items: rawItems.map(i => ({
-        item_id: String(i.productId || (i as any).id || ''),
-        item_name: i.title,
-        price: Number(i.price) || 0,
-        quantity: Number(i.quantity) || 1
-      }))
-    });
+  safeGtag('event', 'purchase', {
+    transaction_id: order.orderNumber,
+    value,
+    currency,
+    tax: 0,
+    shipping: Number(order.shippingFee) || 0,
+    items: rawItems.map(i => ({
+      item_id: String(i.productId || (i as any).id || ''),
+      item_name: i.title,
+      price: Number(i.price) || 0,
+      quantity: Number(i.quantity) || 1
+    }))
+  });
+  if (resolveGaId()) {
     logDebug('Google', 'purchase', { transactionId: order.orderNumber, itemIds, value });
   }
 

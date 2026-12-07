@@ -224,6 +224,9 @@ export default async function RootLayout({
   const dir = lang === 'en' ? 'ltr' : 'rtl';
 
   const fbPixelId = META_PIXEL_ID;
+  const googleAnalyticsId = (process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID || process.env.GOOGLE_ANALYTICS_ID || '').trim();
+  const tiktokPixelId = (process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID || process.env.TIKTOK_PIXEL_ID || '').trim();
+  const snapchatPixelId = (process.env.NEXT_PUBLIC_SNAPCHAT_PIXEL_ID || process.env.SNAPCHAT_PIXEL_ID || '').trim();
 
   return (
     <html
@@ -248,7 +251,8 @@ fbq('init', '${fbPixelId}');
 while(window._fbqQueue && window._fbqQueue.length) {
   fbq.apply(window, window._fbqQueue.shift());
 }
-fbq('track', 'PageView');`,
+var pvId = window.__vhInitPvId || (window.__vhInitPvId = 'pv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9));
+fbq('track', 'PageView', {}, { eventID: pvId });`,
           }}
         />
         <noscript>
@@ -272,7 +276,11 @@ fbq('track', 'PageView');`,
 
         <ConsoleManager />
         <ScrollRestoration />
-        <TrackingPixels />
+        <TrackingPixels
+          googleAnalyticsId={googleAnalyticsId}
+          tiktokPixelId={tiktokPixelId}
+          snapchatPixelId={snapchatPixelId}
+        />
         <LanguageProvider>
           <AuthProvider>
             <ModalProvider>

@@ -35,6 +35,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
+# Keep upstream sockets alive longer than typical 60s reverse-proxy idle timeouts to avoid ECONNRESET.
+ENV KEEP_ALIVE_TIMEOUT=65000
 
 # Re-declare ARG so the value is available at runtime too
 ARG NEXT_PUBLIC_API_URL

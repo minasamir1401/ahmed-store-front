@@ -39,6 +39,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
   let lastError: any
 
   for (const baseUrl of backendBaseUrls) {
+    if (request.signal?.aborted) {
+      return new NextResponse(null, { status: 499 })
+    }
+
     const encodedPath = params.path.map((segment) => {
       let decoded = segment
       try {
@@ -50,6 +54,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
     }).join('/')
     const targetUrl = `${baseUrl}/uploads/${encodedPath}${query}`
     const controller = new AbortController()
+    const abortFromClient = () => controller.abort()
+    request.signal?.addEventListener('abort', abortFromClient, { once: true })
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
     try {
@@ -60,6 +66,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
       })
 
       clearTimeout(timeout)
+      request.signal?.removeEventListener('abort', abortFromClient)
 
       if (response.status === 404) {
         await response.body?.cancel().catch(() => {})
@@ -97,6 +104,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ pat
       })
     } catch (error: any) {
       clearTimeout(timeout)
+      request.signal?.removeEventListener('abort', abortFromClient)
+      if (request.signal?.aborted) {
+        return new NextResponse(null, { status: 499 })
+      }
       lastError = error
       console.error(`Uploads proxy failed for ${targetUrl}:`, error.message)
     }

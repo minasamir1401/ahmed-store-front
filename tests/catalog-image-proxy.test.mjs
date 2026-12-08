@@ -39,3 +39,16 @@ test('an upstream HTML error is never returned or cached as a successful product
   assert.equal(response.status, 404);
   assert.equal(response.headers.has('cache-control'), false);
 });
+
+test('an aborted client request exits early with status 499 without hitting upstream', async () => {
+  let called = false;
+  const GET = proxy(async () => {
+    called = true;
+    return new Response(new Uint8Array([1]));
+  });
+  const controller = new AbortController();
+  controller.abort();
+  const response = await GET({ nextUrl: { search: '' }, signal: controller.signal }, { params: Promise.resolve({ path: ['product-a.jpg'] }) });
+  assert.equal(called, false);
+  assert.equal(response.status, 499);
+});

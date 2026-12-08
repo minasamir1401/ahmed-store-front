@@ -152,20 +152,26 @@ const sendEventToBackend = async (eventName: string, metadata?: any, eventId?: s
       headers['Authorization'] = `Bearer ${token}`;
     }
 
+    const body = JSON.stringify({
+      eventName,
+      url,
+      metadata,
+      eventId,
+      fbp,
+      fbc
+    });
+    // Keep analytics calls alive across navigation/tab close while respecting browser 64 KiB keepalive cap.
+    const bodyBytes = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(body).length : body.length * 3;
+
     // Use /api/analytics-events to avoid privacy-list filters while the backend keeps /api/pixel-events active.
     await fetch(`${BACKEND_API}/api/analytics-events`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        eventName,
-        url,
-        metadata,
-        eventId,
-        fbp,
-        fbc
-      })
+      body,
+      keepalive: bodyBytes <= 60000
     });
-  } catch (err) {
+  } catch (err: any) {
+    if (err?.name === 'AbortError') return;
     console.error('Error sending pixel event to backend:', err);
   }
 };

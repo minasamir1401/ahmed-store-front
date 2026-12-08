@@ -94,9 +94,13 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' data: https://fonts.gstatic.com",
               "img-src 'self' data: blob: https: http:",
-              "connect-src 'self' https://the-vitahub.com https://api.the-vitahub.com http://localhost:5000 https://www.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com https://analytics.tiktok.com https://tr.snapchat.com https://accounts.google.com",
+              [
+                "connect-src 'self' https://the-vitahub.com https://api.the-vitahub.com http://localhost:5000",
+                ...(process.env.NODE_ENV !== 'production' ? ["http://localhost:5050 http://127.0.0.1:5050"] : []),
+                "https://www.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com https://analytics.tiktok.com https://tr.snapchat.com https://accounts.google.com",
+              ].join(' '),
               "frame-src 'self' https://accounts.google.com https://www.facebook.com",
-              "upgrade-insecure-requests",
+              ...(process.env.NODE_ENV === 'production' ? ["upgrade-insecure-requests"] : []),
             ].join('; ')
           },
           ...(process.env.NODE_ENV === 'production'

@@ -15,6 +15,7 @@ const compiled = ts.transpileModule(trackingSource, {
 function createBrowser() {
   const calls = [];
   const requests = [];
+  const fetchCalls = [];
   const timeouts = [];
   const intervals = new Map();
   const storage = { getItem: () => null };
@@ -27,14 +28,17 @@ function createBrowser() {
     document: { cookie: '' },
     localStorage: storage,
     sessionStorage: storage,
-    fetch: async (url, options) => { requests.push(JSON.parse(options.body)); },
+    fetch: async (url, options) => {
+      fetchCalls.push({ url, options });
+      requests.push(JSON.parse(options.body));
+    },
     setInterval: (fn) => { const id = Symbol(); intervals.set(id, fn); return id; },
     clearInterval: (id) => intervals.delete(id),
     setTimeout: (fn) => { timeouts.push(fn); },
   });
   vm.runInContext(compiled, context);
   return {
-    context, calls, requests, timeouts, intervals,
+    context, calls, requests, fetchCalls, timeouts, intervals,
     tracking: context.exports,
     ready() { context.window.fbq = (...args) => calls.push(args); },
   };
@@ -141,13 +145,39 @@ test('GA4 queues events before gtag.js initializes and supports runtime GA measu
 });
 
 test('CSP permits Meta event transport with the existing restricted allowlist', async () => {
-  const { default: config } = await import(pathToFileURL(path.join(root, 'next.config.mjs')).href);
-  const headers = await config.headers();
-  const csp = headers.find(h => h.source === '/(.*)').headers.find(h => h.key === 'Content-Security-Policy').value;
-  const connect = csp.split('; ').find(s => s.startsWith('connect-src ')).split(' ');
-  assert.ok(connect.includes('https://www.facebook.com'));
-  assert.ok(connect.includes('https://connect.facebook.net'));
-  assert.ok(!connect.includes('*'));
+  const previousEnv = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = 'production';
+    const { default: prodConfig } = await import(`${pathToFileURL(path.join(root, 'next.config.mjs')).href}?env=prod`);
+    const prodHeaders = await prodConfig.headers();
+    const prodCsp = prodHeaders.find(h => h.source === '/(.*)').headers.find(h => h.key === 'Content-Security-Policy').value;
+    const prodConnect = prodCsp.split('; ').find(s => s.startsWith('connect-src ')).split(' ');
+    assert.ok(prodConnect.includes('https://www.facebook.com'));
+    assert.ok(prodConnect.includes('https://connect.facebook.net'));
+    assert.ok(!prodConnect.includes('*'));
+    assert.ok(!prodConnect.includes('http://localhost:5050'));
+    assert.ok(prodCsp.includes('upgrade-insecure-requests'));
+
+    process.env.NODE_ENV = 'development';
+    const { default: devConfig } = await import(`${pathToFileURL(path.join(root, 'next.config.mjs')).href}?env=dev`);
+    const devHeaders = await devConfig.headers();
+    const devCsp = devHeaders.find(h => h.source === '/(.*)').headers.find(h => h.key === 'Content-Security-Policy').value;
+    const devConnect = devCsp.split('; ').find(s => s.startsWith('connect-src ')).split(' ');
+    assert.ok(devConnect.includes('http://localhost:5050'));
+    assert.ok(!devCsp.includes('upgrade-insecure-requests'));
+  } finally {
+    process.env.NODE_ENV = previousEnv;
+  }
+});
+
+test('analytics requests enable keepalive within browser limits and disable it for oversized payloads', () => {
+  const browser = createBrowser();
+  browser.ready();
+  browser.tracking.trackPageView('/products');
+  assert.equal(browser.fetchCalls.at(-1).options.keepalive, true);
+
+  browser.tracking.trackSearch('x'.repeat(70000));
+  assert.equal(browser.fetchCalls.at(-1).options.keepalive, false);
 });
 
 test('default Meta Pixel ID matches the active catalog dataset 2785073648526058', () => {

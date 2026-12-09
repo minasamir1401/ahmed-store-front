@@ -18,7 +18,7 @@ import { useWishlist } from '@/context/WishlistContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { isFramedProductImage, productImageAlt, productImageThumb, productDisplayImages, safeBrandImage } from '@/lib/product-images'
 import { BrandLogo } from '@/components/BrandLogo'
-import { trackViewContent, trackAddToCart } from '@/lib/tracking'
+import { trackViewContent, trackAddToCart, trackAddToWishlist } from '@/lib/tracking'
 
 // ── Animation variants ──────────────────────────────────────────────────
 const fadeUp: any = {
@@ -456,8 +456,23 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
     faqsList = []
   }
 
-  const currentPrice = selectedSize ? selectedSize.price : product.price
+  const rawPrice = selectedSize && selectedSize.price != null ? selectedSize.price : product.price
+  const currentPrice = Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : (Number(product.price) || 0)
   const currentOldPrice = selectedSize ? selectedSize.originalPrice : product.oldPrice
+
+  const handleToggleWishlist = () => {
+    if (!product) return
+    if (!isFavorite) {
+      const displayTitle = getLocalizedValue(language, product.title, product.titleEn, translate)
+      trackAddToWishlist({
+        id: product.id,
+        title: displayTitle,
+        price: currentPrice,
+        image: product.image,
+      })
+    }
+    toggleWishlist({ id: product.id, title: wishlistTitle, price: currentPrice, image: product.image, categoryId: product.categoryId || '' })
+  }
 
   const handleAddToCart = () => {
     if (!product) return
@@ -837,7 +852,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
 
                   {/* Wishlist on mobile next to Quantity (hidden on sm:) */}
                   <motion.button
-                    onClick={() => toggleWishlist({ id: product.id, title: wishlistTitle, price: currentPrice, image: product.image, categoryId: product.categoryId || '' })}
+                    onClick={handleToggleWishlist}
                     whileHover={{ scale: 1.08 }}
                     whileTap={{ scale: 0.92 }}
                     className={`w-11 h-11 max-[340px]:w-10 max-[340px]:h-10 xs:w-12 xs:h-12 sm:hidden rounded-2xl border border-[#e8f0ed] flex items-center justify-center transition-all flex-shrink-0 ${isFavorite ? 'text-red-500 bg-red-50 border-red-100' : 'text-gray-400 bg-white hover:text-red-500'}`}
@@ -869,7 +884,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
 
                 {/* Wishlist on desktop (hidden on mobile, shown on sm:) */}
                 <motion.button
-                  onClick={() => toggleWishlist({ id: product.id, title: wishlistTitle, price: currentPrice, image: product.image, categoryId: product.categoryId || '' })}
+                  onClick={handleToggleWishlist}
                   whileHover={{ scale: 1.08 }}
                   whileTap={{ scale: 0.92 }}
                   className={`hidden sm:flex w-11 h-11 xs:w-12 xs:h-12 sm:w-16 sm:h-16 rounded-2xl border border-[#e8f0ed] items-center justify-center transition-all flex-shrink-0 ${isFavorite ? 'text-red-500 bg-red-50 border-red-100' : 'text-gray-400 bg-white hover:text-red-500'}`}

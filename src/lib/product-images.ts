@@ -104,6 +104,8 @@ type StoredProductImages = VersionedImageSource & {
   images?: unknown
 }
 
+const CATALOG_IMAGE_FORMAT = 'square-v2'
+
 export const isFramedProductImage = (src?: string | null) =>
   typeof src === 'string' && /^\/uploads\/product-frames\/v[23]-[a-f0-9]{64}\.(?:jpg|webp)$/.test(src)
 
@@ -114,33 +116,27 @@ export const productDisplayImages = (product: StoredProductImages): string[] => 
   const base = `/api/catalog/image/${encodeURIComponent(product.id)}`
   const version = productImageVersion(product)
   const displaySource = (source: string, catalogPath: string) =>
-    isFramedProductImage(source) ? source : withImageVersion(`${catalogPath}?format=square-v1`, version)
+    isFramedProductImage(source) ? source : withImageVersion(`${catalogPath}?format=${CATALOG_IMAGE_FORMAT}`, version)
   return [
     ...(product.image ? [displaySource(product.image, `${base}.jpg`)] : []),
     ...parseImageList(product.images).map((source, index) => displaySource(source, `${base}/gallery/${index}.jpg`)),
   ]
 }
 
-// External crawlers (Meta Catalog, OpenGraph, Pixel Microdata) reject WebP; serve normalized catalog JPEGs.
+// External crawlers (Meta Catalog, OpenGraph, Pixel Microdata) receive only the primary 1024px JPEG image.
 export const productCatalogImages = (product: StoredProductImages): string[] => {
-  if (!product.id) return [product.image || '', ...parseImageList(product.images)].filter(Boolean)
+  if (!product.id) {
+    const first = product.image || parseImageList(product.images)[0] || ''
+    return first ? [first] : []
+  }
   const base = `/api/catalog/image/${encodeURIComponent(product.id)}`
   const version = productImageVersion(product)
-  const catalogUrl = (catalogPath: string) => withImageVersion(`${catalogPath}?format=square-v1`, version)
-  const seen = new Set(product.image ? [product.image.trim()] : [])
-  const gallery = parseImageList(product.images)
-    .slice(0, 10)
-    .map((source, index) => {
-      const clean = source.trim()
-      if (!clean || seen.has(clean)) return null
-      seen.add(clean)
-      return catalogUrl(`${base}/gallery/${index}.jpg`)
-    })
-    .filter((url): url is string => Boolean(url))
-  return [
-    ...(product.image ? [catalogUrl(`${base}.jpg`)] : []),
-    ...gallery,
-  ]
+  const catalogUrl = (catalogPath: string) => withImageVersion(`${catalogPath}?format=${CATALOG_IMAGE_FORMAT}`, version)
+  if (product.image && product.image.trim()) {
+    return [catalogUrl(`${base}.jpg`)]
+  }
+  const galleryFirst = parseImageList(product.images).find((source) => Boolean(source.trim()))
+  return galleryFirst ? [catalogUrl(`${base}/gallery/0.jpg`)] : []
 }
 
 // An unsaved replacement must preview the new source, never the old cached image.

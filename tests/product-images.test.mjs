@@ -20,7 +20,7 @@ test('saved product main and gallery images use first-party JPEG URLs, including
       '/api/catalog/image/product-a/gallery/1.jpg',
     ]);
     assert.ok(urls.every(url => new URL(url, 'https://store.example').searchParams.get('v') === String(Date.parse(product.updatedAt))));
-    assert.ok(urls.every(url => new URL(url, 'https://store.example').searchParams.get('format') === 'square-v1'));
+    assert.ok(urls.every(url => new URL(url, 'https://store.example').searchParams.get('format') === 'square-v2'));
   }
 });
 
@@ -65,7 +65,7 @@ test('saved merged files display directly in mixed galleries without changing th
   assert.equal(productDisplayImages({ ...product, image: webpFront, images: '' })[0], webpFront);
 });
 
-test('catalog metadata images always resolve to deduplicated 1024px JPEG endpoints even when framed files are WebP', () => {
+test('catalog metadata images resolve only to the primary 1024px JPEG endpoint even when framed files are WebP', () => {
   const webpFront = `/uploads/product-frames/v3-${'c'.repeat(64)}.webp`;
   const webpBack = `/uploads/product-frames/v3-${'d'.repeat(64)}.webp`;
   const framedProduct = {
@@ -76,7 +76,6 @@ test('catalog metadata images always resolve to deduplicated 1024px JPEG endpoin
   };
   const urls = Array.from(productCatalogImages(framedProduct));
   assert.deepEqual(urls, [
-    `/api/catalog/image/prod-webp-1.jpg?format=square-v1&v=${Date.parse(framedProduct.updatedAt)}`,
-    `/api/catalog/image/prod-webp-1/gallery/1.jpg?format=square-v1&v=${Date.parse(framedProduct.updatedAt)}`,
+    `/api/catalog/image/prod-webp-1.jpg?format=square-v2&v=${Date.parse(framedProduct.updatedAt)}`,
   ]);
 });

@@ -1,103 +1,83 @@
-import React from 'react'
-import { cache } from 'react'
+import { catalogApi } from '@/lib/catalog-index'
+import React, { cache } from 'react'
 import type { Metadata } from 'next'
 import HomeClient from './HomeClient'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { getProductUrlParam } from '@/lib/slug'
+import { absoluteProductImageUrl } from '@/lib/product-images'
 
-interface PageParams {
-  searchParams: Promise<{ lang?: string }>
-}
+export const revalidate = 120
 
-// Fetch home data server-side
+// Fetch slim homepage slices server-side so SSR HTML stays fast and compact.
 const getHomeData = cache(async () => {
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  const baseUrl = catalogApi()
   if (!baseUrl) {
     return { products: [], hero: null, categories: [], articles: [] }
   }
 
   const cleanUrl = baseUrl.replace(/\/+$/, '')
   try {
-    const [productsRes, heroRes, categoriesRes, articlesRes] = await Promise.all([
-      fetch(`${cleanUrl}/api/products`, { next: { revalidate: 300 } }),
-      fetch(`${cleanUrl}/api/hero`, { next: { revalidate: 300 } }),
-      fetch(`${cleanUrl}/api/categories`, { next: { revalidate: 300 } }),
-      fetch(`${cleanUrl}/api/medical-tips`, { next: { revalidate: 300 } }).catch(() => null)
+    const [homeRes, articlesRes] = await Promise.all([
+      fetch(`${cleanUrl}/api/home`, { next: { revalidate: 120 } }),
+      fetch(`${cleanUrl}/api/medical-tips`, { next: { revalidate: 300 } }).catch(() => null),
     ])
 
-    const products = productsRes && productsRes.ok ? await productsRes.json() : []
-    const hero = heroRes && heroRes.ok ? await heroRes.json() : null
-    const categories = categoriesRes && categoriesRes.ok ? await categoriesRes.json() : []
     const articles = articlesRes && articlesRes.ok ? await articlesRes.json() : []
 
-    return { products, hero, categories, articles }
+    if (homeRes && homeRes.ok) {
+      const data = await homeRes.json()
+      return {
+        products: Array.isArray(data?.products) ? data.products : [],
+        hero: data?.hero || null,
+        categories: Array.isArray(data?.categories) ? data.categories : [],
+        articles: Array.isArray(articles) ? articles : [],
+      }
+    }
+
+    // Graceful fallback if `/api/home` is temporarily unavailable.
+    const [productsRes, heroRes, categoriesRes] = await Promise.all([
+      fetch(`${cleanUrl}/api/products?page=1&limit=48`, { next: { revalidate: 120 } }),
+      fetch(`${cleanUrl}/api/hero`, { next: { revalidate: 300 } }),
+      fetch(`${cleanUrl}/api/categories`, { next: { revalidate: 300 } }),
+    ])
+    const prodJson = productsRes && productsRes.ok ? await productsRes.json() : {}
+    const products = Array.isArray(prodJson) ? prodJson : (Array.isArray(prodJson?.items) ? prodJson.items : [])
+    const hero = heroRes && heroRes.ok ? await heroRes.json() : null
+    const categories = categoriesRes && categoriesRes.ok ? await categoriesRes.json() : []
+
+    return { products, hero, categories, articles: Array.isArray(articles) ? articles : [] }
   } catch (e) {
     console.error('Error fetching home page data on server:', e)
     return { products: [], hero: null, categories: [], articles: [] }
   }
 })
 
-// Dynamic localized metadata for the homepage
-export async function generateMetadata({ searchParams }: PageParams): Promise<Metadata> {
-  const resolvedSearchParams = await searchParams
-  const isEn = resolvedSearchParams.lang === 'en'
+import { publicPageMetadata } from '@/lib/site-metadata'
+
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
   const siteUrl = await getServerSiteUrl()
-  
-  const title = isEn
-    ? "The VitaHub | Original Vitamins & Dietary Supplements Store in Egypt"
-    : "The VitaHub | ذا فيتا هوب | متجر المكملات الغذائية والفيتامينات الأصلي في مصر"
-    
-  const description = isEn
-    ? "Shop the best 100% original imported vitamins, dietary supplements, proteins, fat burners, and fitness products in Egypt with The VitaHub. Fast delivery and expert medical support."
-    : "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub (ذا فيتا هوب). توصيل سريع ودعم طبي متخصص."
-
-  const keywords = isEn
-    ? ["vitamins", "dietary supplements", "proteins Egypt", "gym supplements", "Vitamins Egypt", "omega 3", "vitamin d", "The VitaHub"]
-    : ["فيتامينات", "مكملات غذائية", "بروتينات مصر", "مكملات جيم", "Vitamins Egypt", "The VitaHub", "ذا فيتا هوب", "أوميجا 3"]
-
-  return {
-    title,
-    description,
-    keywords,
-    metadataBase: new URL(siteUrl),
-    alternates: {
-      canonical: `${siteUrl}/`,
-      languages: {
-        'ar': `${siteUrl}/`,
-        'en': `${siteUrl}/?lang=en`,
-        'ar-EG': `${siteUrl}/`,
-        'en-EG': `${siteUrl}/?lang=en`,
-        'x-default': `${siteUrl}/`,
-      }
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/`,
-      siteName: 'The VitaHub',
-      locale: isEn ? 'en_US' : 'ar_EG',
-      type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/logo-header.jpg`,
-          width: 800,
-          height: 600,
-          alt: 'The VitaHub Premium Supplements',
-        }
-      ]
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [`${siteUrl}/logo-header.jpg`],
-    }
-  }
+  const title = 'متجر المكملات الغذائية والفيتامينات في مصر'
+  const description = 'تصفح الفيتامينات والمعادن والمكملات الغذائية في مصر من ذا فيتا هوب. قارن الأسعار وأحجام العبوات وتعرف على المنتجات المتاحة حسب القسم والماركة.'
+  return publicPageMetadata({
+    isEn,
+    title: isEn ? 'Vitamins and supplements in Egypt' : title,
+    description: isEn ? 'Shop vitamins, minerals and sports nutrition in Egypt. Browse brands, compare pack sizes and check current prices.' : description,
+    path: '/',
+    siteUrl,
+  })
 }
 
-export default async function Home() {
-  const { products, hero, categories, articles } = await getHomeData()
+export default async function Home({ searchParams }: PageProps) {
+  const isEn = (await searchParams).lang === 'en'
+  const suffix = isEn ? '?lang=en' : ''
+  const [{ products, hero, categories, articles }, siteUrl] = await Promise.all([
+    getHomeData(),
+    getServerSiteUrl()
+  ])
 
-  // Clean products array on the server side to reduce HTML size dramatically
   const lightweightProducts = Array.isArray(products)
     ? products.map((p: any) => ({
         id: p.id,
@@ -121,12 +101,34 @@ export default async function Home() {
       }))
     : []
 
+  const homeItemListSchema = lightweightProducts.length > 0 ? {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "name": isEn ? "New at The VitaHub" : "أحدث المكملات الغذائية والفيتامينات في The VitaHub",
+    "numberOfItems": Math.min(12, lightweightProducts.length),
+    "itemListElement": lightweightProducts.slice(0, 12).map((p: any, idx: number) => ({
+      "@type": "ListItem",
+      "position": idx + 1,
+      "name": (isEn && p.titleEn) || p.title,
+      "url": `${siteUrl}/product/${getProductUrlParam(p)}${suffix}`,
+      "image": p.image ? absoluteProductImageUrl(p.image, siteUrl) : `${siteUrl}/logo-header.jpg`
+    }))
+  } : null
+
   return (
-    <HomeClient
-      initialProducts={lightweightProducts}
-      initialHero={hero}
-      initialCategories={categories}
-      initialArticles={articles}
-    />
+    <>
+      {homeItemListSchema && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeItemListSchema) }}
+        />
+      )}
+      <HomeClient
+        initialProducts={lightweightProducts}
+        initialHero={hero}
+        initialCategories={categories}
+        initialArticles={articles}
+      />
+    </>
   )
 }

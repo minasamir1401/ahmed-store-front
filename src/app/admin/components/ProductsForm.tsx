@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2, CheckCircle2, Upload, Plus, Edit2, Trash2, Eye, Search, Sparkles, Image as ImageIcon, Languages } from 'lucide-react';
+import { Loader2, CheckCircle2, Upload, Plus, Edit2, Trash2, Eye, Search, Sparkles, Globe, ExternalLink, Image as ImageIcon, Languages } from 'lucide-react';
 import { parseImageList, serializeImageList, savedProductImagePreview } from '@/lib/product-images';
 import AdminImage from './AdminImage';
 
@@ -278,15 +278,15 @@ export default function ProductsForm(props: any) {
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <label className="text-xs font-black text-slate-800 block mr-1">بيانات اسم المنتج (عربي وإنجليزي)</label>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <button 
                 type="button" 
-                onClick={handleAIFill} 
-                disabled={isAILoading || !formData.title} 
+                onClick={() => void handleAIFill()} 
+                disabled={isAILoading || (!formData.title && !formData.titleEn)} 
                 className="flex-1 sm:flex-initial bg-blue-600 hover:bg-blue-500 text-white px-4 py-2.5 rounded-2xl font-black text-xs flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-200 disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
-                {isAILoading ? <Loader2 className="animate-spin" size={14} /> : <Sparkles size={14} />}
-                <span>أكمل بالذكاء الاصطناعي</span>
+                {isAILoading ? <Loader2 className="animate-spin" size={14} /> : <Globe size={14} />}
+                <span>أكمل من Google والمصادر المفتوحة</span>
               </button>
               <button
                 type="button"
@@ -297,6 +297,18 @@ export default function ProductsForm(props: any) {
                 {isTranslatingLoading ? <Loader2 className="animate-spin" size={14} /> : <Languages size={14} />}
                 <span>إضافة الترجمة</span>
               </button>
+              {(formData.titleEn || formData.title) && (
+                <a
+                  href={`https://www.google.com/search?q=${encodeURIComponent([formData.titleEn || formData.title, productSpecsObj.upc || productSpecsObj.barcode].filter(Boolean).join(' '))}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2.5 rounded-2xl font-black text-xs flex items-center gap-1.5 transition-all whitespace-nowrap"
+                  title="فتح بحث Google في تبويب جديد للمراجعة"
+                >
+                  <ExternalLink size={13} />
+                  <span className="hidden xl:inline">بحث Google</span>
+                </a>
+              )}
             </div>
           </div>
 
@@ -401,6 +413,37 @@ export default function ProductsForm(props: any) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
+                dir="ltr"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
                 <span className="text-[10px] font-black text-slate-500">الوصف بالعربية</span>
                 <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">عربي</span>
               </div>
@@ -432,6 +475,37 @@ export default function ProductsForm(props: any) {
         {/* Features (Arabic & English) */}
         <div className="space-y-2">
           <label className="text-xs font-black text-slate-800 block mr-1">مميزات المنتج وفوائده (كل ميزة في سطر منفصل)</label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
+                dir="ltr"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <div className="flex items-center justify-between px-1">
@@ -501,13 +575,15 @@ export default function ProductsForm(props: any) {
                   <div className="flex gap-2 items-center w-full sm:w-auto">
                     <input 
                       type="number" 
-                      value={item.price} 
+                      value={item.price ?? ''}
                       onChange={(e) => {
                         const newList = [...sizesPricesList];
-                        newList[index].price = parseFloat(e.target.value) || 0;
+                        newList[index].price = e.target.value === '' ? null : Number(e.target.value);
                         setSizesPricesList(newList);
                       }} 
-                      placeholder="السعر (ج.م)" 
+                      min="0"
+                      step="0.01"
+                      placeholder="سعر المنتج"
                       className="flex-1 sm:w-28 bg-slate-50 rounded-xl p-2.5 text-xs font-bold text-center text-slate-700 outline-none" 
                     />
                     <button 
@@ -563,14 +639,27 @@ export default function ProductsForm(props: any) {
                   <div className="flex gap-2 items-center w-full sm:w-auto">
                     <input 
                       type="text" 
-                      value={item.amount} 
+                      value={item.amount_ar ?? item.amount} 
                       onChange={(e) => {
                         const newList = [...supplementFactsList];
                         newList[index].amount = e.target.value;
+                        newList[index].amount_ar = e.target.value;
                         setSupplementFactsList(newList);
                       }} 
                       placeholder="الكمية (500 ملجم)" 
                       className="flex-1 sm:w-28 bg-slate-50 rounded-xl p-2.5 text-xs font-bold text-center text-slate-700 outline-none" 
+                    />
+                    <input
+                      type="text"
+                      value={item.amount_en ?? item.amount}
+                      onChange={(e) => {
+                        const newList = [...supplementFactsList];
+                        newList[index].amount_en = e.target.value;
+                        setSupplementFactsList(newList);
+                      }}
+                      placeholder="Amount EN (400 mg)"
+                      dir="ltr"
+                      className="flex-1 sm:w-28 bg-slate-50 rounded-xl p-2.5 text-xs font-bold text-center text-slate-700 outline-none"
                     />
                     <input 
                       type="text" 
@@ -608,8 +697,12 @@ export default function ProductsForm(props: any) {
             <label className="text-[10px] font-black text-slate-500 block mr-1 uppercase">بيانات الاستخدام والمنشأ (Key Info)</label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white p-4 rounded-[2rem] border border-slate-100 shadow-sm">
               <div className="space-y-1">
+                <label className="text-[9px] font-black text-slate-400 block mr-1">حجم الحصة على الملصق</label>
+                <input type="text" value={keyInfoObj.servingSize || ''} onChange={(e) => setKeyInfoObj({...keyInfoObj, servingSize: e.target.value})} placeholder="مثال: 1 كبسولة للحصة" className="w-full bg-slate-50 rounded-xl p-3 text-xs font-bold outline-none border border-transparent focus:border-emerald-500/10 text-slate-700" />
+              </div>
+              <div className="space-y-1">
                 <label className="text-[9px] font-black text-slate-400 block mr-1">حجم الجرعة اليومية</label>
-                <input type="text" value={keyInfoObj.servingSize || ''} onChange={(e) => setKeyInfoObj({...keyInfoObj, servingSize: e.target.value})} placeholder="مثال: 1 كبسولة يومياً" className="w-full bg-slate-50 rounded-xl p-3 text-xs font-bold outline-none border border-transparent focus:border-emerald-500/10 text-slate-700" />
+                <input type="text" value={keyInfoObj.dailyServingSize || ''} onChange={(e) => setKeyInfoObj({...keyInfoObj, dailyServingSize: e.target.value})} placeholder="مثال: 2 كبسولة يوميًا" className="w-full bg-slate-50 rounded-xl p-3 text-xs font-bold outline-none border border-transparent focus:border-emerald-500/10 text-slate-700" />
               </div>
               <div className="space-y-1">
                 <label className="text-[9px] font-black text-slate-400 block mr-1">إجمالي الحصص بالعبوة</label>
@@ -621,7 +714,7 @@ export default function ProductsForm(props: any) {
               </div>
               <div className="space-y-1">
                 <label className="text-[9px] font-black text-slate-400 block mr-1">تاريخ انتهاء الصلاحية</label>
-                <input type="text" value={keyInfoObj.bestBefore || ''} onChange={(e) => setKeyInfoObj({...keyInfoObj, bestBefore: e.target.value})} placeholder="مثال: 12/2026" className="w-full bg-slate-50 rounded-xl p-3 text-xs font-bold outline-none border border-transparent focus:border-emerald-500/10 text-slate-700" />
+                <input type="text" value={keyInfoObj.bestBefore || ''} onChange={(e) => setKeyInfoObj({...keyInfoObj, bestBefore: e.target.value, bestBefore_en: e.target.value})} placeholder="التاريخ المطبوع على دفعة المخزون" className="w-full bg-slate-50 rounded-xl p-3 text-xs font-bold outline-none border border-transparent focus:border-emerald-500/10 text-slate-700" />
               </div>
             </div>
           </div>
@@ -669,6 +762,8 @@ export default function ProductsForm(props: any) {
                 { key: 'soyFree', label: 'خالي من الصويا (Soy Free)' },
                 { key: 'treeNutFree', label: 'خالي من المكسرات (Nut Free)' },
                 { key: 'nonGmo', label: 'غير معدل وراثياً (Non-GMO)' },
+                { key: 'vegan', label: 'نباتي (Vegan)' },
+                { key: 'labVerified', label: 'مُتحقق منه مخبريًا (Lab Verified)' },
                 { key: 'organic', label: 'منتج عضوي (Organic)' }
               ].map((cert) => (
                 <div key={cert.key} className="flex items-center gap-2">
@@ -914,17 +1009,48 @@ export default function ProductsForm(props: any) {
         <div className="bg-slate-50 rounded-[2.5rem] p-6 md:p-8 space-y-6 border border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 border-slate-200/50">
             <h4 className="text-xs font-black text-emerald-600 uppercase tracking-widest flex items-center gap-2">
-              <Sparkles size={16} /> تحسين محركات البحث وجوجل (SEO - عربي وإنجليزي)
+              <Globe size={16} /> تحسين محركات البحث وجوجل (SEO - عربي وإنجليزي)
             </h4>
             <button 
               type="button" 
-              onClick={handleSEOAI} 
-              disabled={isSEOLoading || !formData.title} 
+              onClick={() => void handleSEOAI()} 
+              disabled={isSEOLoading || (!formData.title && !formData.titleEn)} 
               className="text-[10px] bg-white text-emerald-600 border border-slate-200 px-4 py-2 rounded-xl font-black shadow-sm flex items-center justify-center gap-2 hover:bg-emerald-600 hover:text-white transition-all disabled:opacity-50 cursor-pointer w-full sm:w-auto"
             >
-              {isSEOLoading ? <Loader2 className="animate-spin" size={12} /> : <Sparkles size={12} />} 
-              <span>توليد بيانات SEO تلقائياً</span>
+              {isSEOLoading ? <Loader2 className="animate-spin" size={12} /> : <Search size={12} />} 
+              <span>توليد SEO من Google والمصادر المفتوحة</span>
             </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
+                dir="ltr"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -989,6 +1115,37 @@ export default function ProductsForm(props: any) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
+                dir="ltr"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
                 <span className="text-[10px] font-black text-slate-500">طريقة الاستخدام بالعربية</span>
                 <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">عربي</span>
               </div>
@@ -1019,6 +1176,37 @@ export default function ProductsForm(props: any) {
         {/* Warnings & Precautions (Arabic & English) */}
         <div className="space-y-2">
           <label className="text-xs font-black text-slate-800 block mr-1">المحاذير وموانع الاستخدام (عربي وإنجليزي)</label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
+                dir="ltr"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <div className="flex items-center justify-between px-1">
@@ -1054,6 +1242,37 @@ export default function ProductsForm(props: any) {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
               <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
+                dir="ltr"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
                 <label className="text-xs font-black text-slate-800">المكونات التفصيلية (عربي)</label>
                 <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">عربي</span>
               </div>
@@ -1075,6 +1294,37 @@ export default function ProductsForm(props: any) {
                 onChange={e => setFormData({...formData, ingredientsEn: e.target.value})} 
                 placeholder="Detailed ingredients in English..." 
                 className="w-full bg-slate-50 rounded-2xl py-4 px-5 font-bold text-xs min-h-[85px] outline-none text-slate-700 text-left" 
+                dir="ltr"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">عنوان SEO المخصص (Meta Title عربي)</label>
+                <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">SEO Title</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitle || ''}
+                onChange={e => setFormData({...formData, seoTitle: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700"
+                placeholder="اتركه فارغاً لاستخدام عنوان المنتج الرئيسي..."
+                dir="rtl"
+              />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-1">
+                <label className="text-[10px] font-black text-slate-500 uppercase">Meta Title (English)</label>
+                <span className="text-[9px] font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">EN</span>
+              </div>
+              <input
+                type="text"
+                value={formData.seoTitleEn || ''}
+                onChange={e => setFormData({...formData, seoTitleEn: e.target.value})}
+                className="w-full bg-white border border-slate-100 rounded-2xl py-3 px-4 font-bold text-xs outline-none text-slate-700 text-left"
+                placeholder="Custom English Meta Title (optional)..."
                 dir="ltr"
               />
             </div>

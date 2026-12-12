@@ -1,9 +1,9 @@
 "use client"
 
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import Image from 'next/image'
-import { ShoppingCart, Check, Heart, Star } from 'lucide-react'
+import { ShoppingCart, Check, Heart } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { cn } from '@/lib/utils'
 import { useCart } from '@/context/CartContext'
@@ -258,18 +258,6 @@ export default function ProductCard({
             {displayTitle}
           </h3>
         </Link>
-
-        {/* Stars mini */}
-        <div
-          className={cn("flex items-center gap-0.5", isRtl ? "justify-end" : "justify-start")}
-          role="img"
-          aria-label={language === 'ar' ? 'التقييم: 4.9 من 5 نجوم' : 'Rating: 4.9 out of 5 stars'}
-        >
-          {[...Array(5)].map((_, i) => (
-            <Star key={i} size={8} className="text-amber-400 xs:w-[10px] xs:h-[10px]" fill="currentColor" aria-hidden="true" />
-          ))}
-          <span className="text-[8px] xs:text-[10px] text-gray-600 font-bold mr-0.5 xs:mr-1" aria-hidden="true">(4.9)</span>
-        </div>
 
         {/* Price */}
         <div className={cn("flex flex-wrap items-center gap-1 xs:gap-2 pt-0.5", isRtl ? "justify-end" : "justify-start")}>

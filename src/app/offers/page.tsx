@@ -1,23 +1,24 @@
+import { catalogApi } from '@/lib/catalog-index'
 import React from 'react'
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import OffersPageClient from './OffersPageClient'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { publicPageMetadata } from '@/lib/site-metadata'
+import { getProductUrlParam } from '@/lib/slug'
 
-interface PageParams {
-  searchParams: Promise<{ lang?: string }>
-}
+export const revalidate = 120
 
 // Fetch offers and products on server
 const getOffersData = cache(async () => {
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  const baseUrl = catalogApi()
   if (!baseUrl) return { offers: [], products: [] }
 
   const cleanUrl = baseUrl.replace(/\/+$/, '')
   try {
     const [offersRes, productsRes] = await Promise.all([
       fetch(`${cleanUrl}/api/offers`, { next: { revalidate: 300 } }),
-      fetch(`${cleanUrl}/api/products`, { next: { revalidate: 300 } })
+      fetch(`${cleanUrl}/api/products?discounted=true`, { next: { revalidate: 300 } })
     ])
 
     const offers = offersRes.ok ? await offersRes.json() : []
@@ -30,59 +31,28 @@ const getOffersData = cache(async () => {
   }
 })
 
-// Dynamic metadata for the offers page
-export async function generateMetadata({ searchParams }: PageParams): Promise<Metadata> {
-  const resolvedSearchParams = await searchParams
-  const isEn = resolvedSearchParams.lang === 'en'
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
   const siteUrl = await getServerSiteUrl()
 
-  const title = isEn
-    ? "Exclusive Supplement Deals & Offers | The VitaHub Egypt"
-    : "عروض حصرية وخصومات المكملات الغذائية | The VitaHub"
+  const title = "عروض حصرية وخصومات المكملات الغذائية"
+  const description = "وفر الكثير مع عروض التوفير وخصومات حصرية على الفيتامينات، المكملات الغذائية، البروتينات، وحوارق الدهون الأصلية 100% في مصر من The VitaHub."
 
-  const description = isEn
-    ? "Save big with exclusive deals and discounts on top vitamins, dietary supplements, and proteins in Egypt at The VitaHub."
-    : "وفر الكثير مع عروض التوفير وخصومات حصرية على الفيتامينات، المكملات الغذائية، البروتينات، وحوارق الدهون الأصلية 100% في مصر من The VitaHub."
-
-  return {
-    title,
-    description,
-    metadataBase: new URL(siteUrl),
-    alternates: {
-      canonical: `${siteUrl}/offers`,
-      languages: {
-        'ar-EG': `${siteUrl}/offers`,
-        'en-EG': `${siteUrl}/offers?lang=en`,
-        'x-default': `${siteUrl}/offers`,
-      }
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/offers`,
-      siteName: 'The VitaHub',
-      locale: isEn ? 'en_US' : 'ar_EG',
-      type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/logo-header.jpg`,
-          width: 800,
-          height: 600,
-          alt: 'The VitaHub Exclusive Offers',
-        }
-      ]
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [`${siteUrl}/logo-header.jpg`],
-    }
-  }
+  return publicPageMetadata({
+    isEn,
+    title: isEn ? 'Supplement and vitamin offers in Egypt' : title,
+    description: isEn ? 'Browse current offers on supplements and vitamins at The VitaHub Egypt and compare regular and discounted prices.' : description,
+    path: '/offers',
+    siteUrl,
+  })
 }
 
-export default async function OffersPage() {
-  const { offers, products } = await getOffersData()
+export default async function OffersPage({ searchParams }: PageProps) {
+  const isEn = (await searchParams).lang === 'en'
+  const suffix = isEn ? '?lang=en' : ''
+  const [{ offers, products }, siteUrl] = await Promise.all([getOffersData(), getServerSiteUrl()])
 
   const lightweightOffersProducts = Array.isArray(products)
     ? products
@@ -112,7 +82,31 @@ export default async function OffersPage() {
         }))
     : []
 
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${siteUrl}/offers${suffix}#webpage`,
+    "name": isEn ? "Supplement and vitamin offers in Egypt" : "عروض حصرية وخصومات المكملات الغذائية | The VitaHub",
+    "url": `${siteUrl}/offers${suffix}`,
+    "mainEntity": {
+      "@type": "ItemList",
+      "numberOfItems": lightweightOffersProducts.length,
+      "itemListElement": lightweightOffersProducts.slice(0, 30).map((p: any, idx: number) => ({
+        "@type": "ListItem",
+        "position": idx + 1,
+        "name": (isEn && p.titleEn) || p.title,
+        "url": `${siteUrl}/product/${getProductUrlParam(p)}${suffix}`
+      }))
+    }
+  }
+
   return (
-    <OffersPageClient initialOffers={offers} initialProducts={lightweightOffersProducts} />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }}
+      />
+      <OffersPageClient initialOffers={offers} initialProducts={lightweightOffersProducts} />
+    </>
   )
 }

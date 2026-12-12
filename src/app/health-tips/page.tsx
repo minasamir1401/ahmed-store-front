@@ -1,16 +1,15 @@
+import { catalogApi } from '@/lib/catalog-index'
 import React from 'react'
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import HealthTipsPageClient from './HealthTipsPageClient'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { publicPageMetadata } from '@/lib/site-metadata'
 
-interface PageParams {
-  searchParams: Promise<{ lang?: string }>
-}
+export const revalidate = 300
 
-// Fetch health tips server-side
 const getTips = cache(async () => {
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  const baseUrl = catalogApi()
   if (!baseUrl) return []
 
   const cleanUrl = baseUrl.replace(/\/+$/, '')
@@ -25,61 +24,54 @@ const getTips = cache(async () => {
   return []
 })
 
-// Dynamic metadata for the health tips page
-export async function generateMetadata({ searchParams }: PageParams): Promise<Metadata> {
-  const resolvedSearchParams = await searchParams
-  const isEn = resolvedSearchParams.lang === 'en'
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
   const siteUrl = await getServerSiteUrl()
 
-  const title = isEn
-    ? "Health Tips & Medical Articles | The VitaHub Egypt"
-    : "نصائح طبية ومقالات صحية تهمك | The VitaHub"
+  const title = "نصائح طبية ومقالات صحية تهمك"
+  const description = "اقرأ نصائح طبية موثوقة ومقالات صحية ومعلومات مفصلة عن الفيتامينات والمكملات الغذائية من خبراء وأطباء The VitaHub."
 
-  const description = isEn
-    ? "Read expert health advice, diet tips, and exercise information from medical specialists at The VitaHub Egypt."
-    : "اقرأ نصائح طبية موثوقة ومقالات صحية ومعلومات مفصلة عن الفيتامينات والمكملات الغذائية من خبراء وأطباء The VitaHub."
-
-  return {
-    title,
-    description,
-    metadataBase: new URL(siteUrl),
-    alternates: {
-      canonical: `${siteUrl}/health-tips`,
-      languages: {
-        'ar-EG': `${siteUrl}/health-tips`,
-        'en-EG': `${siteUrl}/health-tips?lang=en`,
-        'x-default': `${siteUrl}/health-tips`,
-      }
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/health-tips`,
-      siteName: 'The VitaHub',
-      locale: isEn ? 'en_US' : 'ar_EG',
-      type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/logo-header.jpg`,
-          width: 800,
-          height: 600,
-          alt: 'The VitaHub Health Tips',
-        }
-      ]
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [`${siteUrl}/logo-header.jpg`],
-    }
-  }
+  return publicPageMetadata({
+    isEn,
+    title: isEn ? 'Health and nutrition articles' : title,
+    description: isEn ? 'Read articles on nutrition, vitamins, minerals and dietary supplements from The VitaHub.' : description,
+    path: '/health-tips',
+    siteUrl,
+  })
 }
 
-export default async function HealthTipsPage() {
-  const tips = await getTips()
+export default async function HealthTipsPage({ searchParams }: PageProps) {
+  const isEn = (await searchParams).lang === 'en'
+  const suffix = isEn ? '?lang=en' : ''
+  const [tips, siteUrl] = await Promise.all([getTips(), getServerSiteUrl()])
+
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${siteUrl}/health-tips${suffix}#webpage`,
+    "name": isEn ? "Health and nutrition articles" : "نصائح طبية ومقالات صحية | The VitaHub",
+    "url": `${siteUrl}/health-tips${suffix}`,
+    "mainEntity": {
+      "@type": "ItemList",
+      "numberOfItems": Array.isArray(tips) ? tips.length : 0,
+      "itemListElement": (Array.isArray(tips) ? tips : []).map((tip: any, idx: number) => ({
+        "@type": "ListItem",
+        "position": idx + 1,
+        "name": (isEn && tip.titleEn) || tip.title,
+        "url": `${siteUrl}/health-tips/${tip.id}${suffix}`
+      }))
+    }
+  }
 
   return (
-    <HealthTipsPageClient initialTips={tips} />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }}
+      />
+      <HealthTipsPageClient initialTips={tips} />
+    </>
   )
 }

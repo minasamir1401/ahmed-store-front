@@ -1,7 +1,8 @@
 "use client"
 
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
+import LanguageLink from 'next/link'
 import Image from 'next/image'
 import { Search, ShoppingCart, User, Menu, X, Heart, Globe, ArrowUpLeft } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -110,7 +111,7 @@ function SearchAutocomplete({
                     onClick={() => {
                       setSearchQuery(title);
                       setShowDropdown(false);
-                      router.push(`/products?search=${encodeURIComponent(title)}`);
+                      router.push(`/products?search=${encodeURIComponent(title)}${language === 'en' ? '&lang=en' : ''}`);
                     }}
                     className="w-full text-start px-4 py-3 flex items-center justify-between hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0"
                   >
@@ -142,7 +143,7 @@ function HeaderContent() {
   const [isMenuOpen, setIsMenuOpen] = React.useState(false)
   const { cartCount } = useCart()
   const { wishlist } = useWishlist()
-  const { language, toggleLanguage, t } = useLanguage()
+  const { language, t } = useLanguage()
 
   const getLanguageSwitchUrl = () => {
     const params = new URLSearchParams(searchParams?.toString() || '')
@@ -170,7 +171,7 @@ function HeaderContent() {
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
     if (searchQuery.trim()) {
-      router.push(`/products?search=${encodeURIComponent(searchQuery.trim())}`)
+      router.push(`/products?search=${encodeURIComponent(searchQuery.trim())}${language === 'en' ? '&lang=en' : ''}`)
       setIsMenuOpen(false)
     }
   }
@@ -260,15 +261,14 @@ function HeaderContent() {
               {/* Left Side: Actions */}
               <div className="flex items-center gap-1.5 xs:gap-2 md:gap-4 flex-shrink-0">
                 {/* Language Switcher - Link for SEO Crawling */}
-                <Link
+                <LanguageLink
                   href={getLanguageSwitchUrl()}
-                  onClick={() => toggleLanguage()}
                   className="flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-slate-200 hover:border-primary hover:bg-primary/5 transition-all text-[11px] font-black text-slate-700 cursor-pointer"
                   aria-label="Language switcher"
                 >
                   <Globe className="w-3.5 h-3.5 text-primary" />
                   <span>{language === 'ar' ? 'EN' : 'العربية'}</span>
-                </Link>
+                </LanguageLink>
 
                 {user ? (
                   <Link href="/profile" className="flex items-center gap-2 text-muted hover:text-primary transition-colors">
@@ -503,17 +503,16 @@ function HeaderContent() {
               {/* Drawer Footer */}
               <div className="p-4 xs:p-6 border-t border-[#e8f0ed] bg-gray-50/50 relative z-10 flex flex-col gap-3">
                 {/* Mobile Drawer Language switcher - Link for SEO Crawling */}
-                <Link
+                <LanguageLink
                   href={getLanguageSwitchUrl()}
                   onClick={() => {
-                    toggleLanguage()
                     setIsMenuOpen(false)
                   }}
                   className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-2xl font-black text-xs xs:text-sm flex items-center justify-center gap-2 transition-all duration-300 cursor-pointer"
                 >
                   <Globe size={18} className="text-primary" />
                   {language === 'ar' ? 'English' : 'العربية'}
-                </Link>
+                </LanguageLink>
 
                 <div className="flex flex-col gap-3 xs:gap-4">
                   {user ? (

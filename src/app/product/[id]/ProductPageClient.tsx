@@ -6,13 +6,13 @@ import SmartDosageCalculator from './components/SmartDosageCalculator';
 import Footer from '@/components/Footer'
 import ProductCard from '@/components/ProductCard'
 import Image from 'next/image'
-import { getProductUrlParam } from '@/lib/slug'
+import { getBrandUrlParam, getCategoryUrlParam, getProductUrlParam } from '@/lib/slug'
 
 import { newestProducts } from '@/lib/product-display'
-import { Star, ShieldCheck, Truck, RotateCcw, Plus, Minus, Heart, ShoppingCart, Check, ChevronLeft, CheckCircle2, Building2, Sparkles, Droplet, Sun, Activity, Info, Moon, Dumbbell, Flame, Calendar, Clock } from 'lucide-react'
+import { ShieldCheck, Truck, RotateCcw, Plus, Minus, Heart, ShoppingCart, Check, ChevronLeft, CheckCircle2, Building2, Sparkles, Droplet, Sun, Activity, Info, Moon, Dumbbell, Flame, Calendar, Clock } from 'lucide-react'
 import { motion, AnimatePresence, useScroll, useTransform } from 'framer-motion'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import { useCart } from '@/context/CartContext'
 import { useWishlist } from '@/context/WishlistContext'
 import { useLanguage } from '@/context/LanguageContext'
@@ -165,7 +165,17 @@ const getLocalizedValue = (
   return language === 'en' ? (en || (translate ? translate(ar) : ar)) : ar
 }
 
-export default function ProductPageClient({ params, initialProduct }: { params: { id: string }, initialProduct: any }) {
+export default function ProductPageClient({
+  params,
+  initialProduct,
+  initialRelatedProducts = [],
+  initialMedicalTips = [],
+}: {
+  params: { id: string }
+  initialProduct: any
+  initialRelatedProducts?: any[]
+  initialMedicalTips?: any[]
+}) {
   const { t, dir, language, translate } = useLanguage()
   const productId = params.id
   const addToCart = useCart().addToCart
@@ -184,11 +194,11 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
   })
   const [showStickyBar, setShowStickyBar] = useState(false)
   const [activeTab, setActiveTab] = useState('overview')
-  const isFavorite = isInWishlist(productId)
+  const isFavorite = isInWishlist(product?.id || productId)
   const router = useRouter()
   const ctaRef = useRef<HTMLDivElement>(null)
-  const [similarProducts, setSimilarProducts] = useState<any[]>([])
-  const [recommendedArticles, setRecommendedArticles] = useState<any[]>([])
+  const [similarProducts, setSimilarProducts] = useState<any[]>(initialRelatedProducts)
+  const [recommendedArticles, setRecommendedArticles] = useState<any[]>(initialMedicalTips)
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null)
 
   // Show sticky CTA when the add-to-cart section scrolls out of view
@@ -213,7 +223,6 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
   useEffect(() => {
     if (product && product.id) {
       const displayTitle = getLocalizedValue(language, product.title, product.titleEn, translate);
-      document.title = `${displayTitle} | The VitaHub`;
       
       if (trackedProductIdRef.current !== product.id) {
         trackedProductIdRef.current = product.id;
@@ -228,7 +237,10 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
   }, [product, language])
 
   useEffect(() => {
-    const realId = productId.includes('-') ? productId.split('-').pop() : productId;
+    const realId = productId.includes('-') ? productId.split('-').pop() : productId
+    if (initialProduct && initialProduct.id === realId) {
+      return
+    }
     fetch(`/api/products/${realId}`)
       .then(res => {
         if (!res.ok) throw new Error('Not found')
@@ -241,7 +253,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
 
         try {
           if (!selectedSize) {
-            const parsed = data.sizesPrices ? JSON.parse(data.sizesPrices) : (data.sizeOptions ? JSON.parse(data.sizeOptions) : [])
+            const parsed = data.sizesPrices ? JSON.parse(data.sizesPrices) : (data.sizeOptions ? JSON.parse(data.sizeOptions) : (data.sizes ? JSON.parse(data.sizes) : []))
             if (Array.isArray(parsed) && parsed.length > 0) setSelectedSize(parsed[0])
           }
         } catch { /* ignore */ }
@@ -250,32 +262,24 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
         if (!initialProduct) setProduct(null)
         setLoading(false)
       })
-  }, [productId])
+  }, [productId, initialProduct])
 
   useEffect(() => {
-    if (!product?.categoryId) return
+    if (!product?.id) return
+    if (initialRelatedProducts.length > 0 || initialMedicalTips.length > 0) return
 
-    // Fetch similar products
-    fetch('/api/products')
-      .then(res => res.json())
+    fetch(`/api/products/${product.id}/related`)
+      .then(res => res.ok ? res.json() : null)
       .then(data => {
-        if (Array.isArray(data)) {
-          const filtered = newestProducts(data.filter((p: any) => p.categoryId === product.categoryId && p.id !== product.id))
-          setSimilarProducts(filtered.slice(0, 4))
+        if (data?.relatedProducts && Array.isArray(data.relatedProducts)) {
+          setSimilarProducts(newestProducts(data.relatedProducts).slice(0, 4))
+        }
+        if (data?.medicalTips && Array.isArray(data.medicalTips)) {
+          setRecommendedArticles(data.medicalTips.slice(0, 3))
         }
       })
-      .catch(err => console.error("Error fetching similar products:", err))
-
-    // Fetch recommended articles
-    fetch('/api/medical-tips')
-      .then(res => res.json())
-      .then(data => {
-        if (Array.isArray(data)) {
-          setRecommendedArticles(data.slice(0, 3))
-        }
-      })
-      .catch(err => console.error("Error fetching recommended articles:", err))
-  }, [product?.categoryId, product?.id])
+      .catch(err => console.error('Error fetching related products:', err))
+  }, [product?.id, initialRelatedProducts.length, initialMedicalTips.length])
 
   if (loading) return (
     <>
@@ -311,7 +315,8 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
   let supplementFactsRows: any[] = []
 
   try {
-    const r = product.sizesPrices ? JSON.parse(product.sizesPrices) : (product.sizeOptions ? JSON.parse(product.sizeOptions) : []);
+    const rawSizes = product.sizesPrices || product.sizeOptions || product.sizes
+    const r = rawSizes ? JSON.parse(rawSizes) : [];
     sizeOptions = Array.isArray(r) ? r : [];
   } catch {
     sizeOptions = [];
@@ -319,8 +324,9 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
 
   try {
     const raw = product.productSpecs ? JSON.parse(product.productSpecs) : (product.specifications ? JSON.parse(product.specifications) : null)
-    if (Array.isArray(raw)) {
-      specifications = raw
+    const legacyRows = Array.isArray(raw) ? raw : raw?.legacyRows
+    if (Array.isArray(legacyRows)) {
+      specifications = legacyRows
         .filter((item: any) => {
           const rawLabel = String(item.label || '').trim();
           const rawLabelEn = String(item.label_en || '').trim();
@@ -338,9 +344,10 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
           value: getLocalizedValue(language, item.value, item.value_en, translate),
           bold: item.bold
         }));
-    } else if (raw && typeof raw === 'object') {
+    }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       const specKeys = ['sku', 'upc', 'authentic', 'dimensions', 'firstAvailable', 'quantity', 'animalDerived'];
-      specifications = specKeys
+      const values = specKeys
         .map(key => {
           let label = '';
           let value = '';
@@ -354,7 +361,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
             value = raw.upc;
           } else if (key === 'authentic') {
             label = language === 'en' ? '100% Authentic' : 'أصلي 100%';
-            value = raw.authentic ? (language === 'en' ? 'Yes' : 'نعم') : (language === 'en' ? 'No' : 'لا');
+            value = raw.authentic === true ? (language === 'en' ? 'Yes' : 'نعم') : '';
             bold = true;
           } else if (key === 'dimensions') {
             label = language === 'en' ? 'Dimensions' : 'الأبعاد';
@@ -369,6 +376,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
           return { label, value, bold, key };
         })
         .filter(item => item.value !== null && item.value !== undefined && item.value !== '' && item.value !== 'undefined');
+      specifications = [...values, ...specifications];
     }
 
     // Final safety filter
@@ -391,7 +399,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
         value: getLocalizedValue(language, item.value, item.value_en, translate)
       }));
     } else if (raw && typeof raw === 'object') {
-      const infoKeys = ['servingSize', 'totalServings', 'bestBefore', 'origin'];
+      const infoKeys = ['servingSize', 'dailyServingSize', 'totalServings', 'bestBefore', 'origin'];
       keyInfo = infoKeys
         .map(key => {
           let label = '';
@@ -400,6 +408,9 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
           if (key === 'servingSize') {
             label = language === 'en' ? 'Serving Size' : 'حجم الجرعة';
             value = language === 'en' ? (raw.servingSize_en || raw.servingSize) : (raw.servingSize_ar || raw.servingSize);
+          } else if (key === 'dailyServingSize') {
+            label = language === 'en' ? 'Daily Amount on Label' : 'الجرعة اليومية على الملصق';
+            value = language === 'en' ? (raw.dailyServingSize_en || raw.dailyServingSize) : (raw.dailyServingSize_ar || raw.dailyServingSize);
           } else if (key === 'totalServings') {
             label = language === 'en' ? 'Servings Per Container' : 'عدد الجرعات';
             value = language === 'en' ? (raw.totalServings_en || raw.totalServings) : (raw.totalServings_ar || raw.totalServings);
@@ -422,13 +433,17 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
     if (Array.isArray(raw)) {
       certifications = raw.map(c => translate(c))
     } else if (raw && typeof raw === 'object') {
-      const clAr: Record<string, string> = { glutenFree: 'خالي من الجلوتين', dairyFree: 'خالي من الألبان', soyFree: 'خالي من الصويا', treeNutFree: 'خالي من المكسرات', vegan: 'نباتي', nonGMO: 'غير معدّل وراثياً', nonGmo: 'غير معدّل وراثياً', kosher: 'كوشر', halal: 'حلال' }
-      const clEn: Record<string, string> = { glutenFree: 'Gluten Free', dairyFree: 'Dairy Free', soyFree: 'Soy Free', treeNutFree: 'Tree Nut Free', vegan: 'Vegan', nonGMO: 'Non-GMO', nonGmo: 'Non-GMO', kosher: 'Kosher', halal: 'Halal' }
-      certifications = Object.entries(raw)
+      const clAr: Record<string, string> = { glutenFree: 'خالي من الجلوتين', dairyFree: 'خالي من الألبان', soyFree: 'خالي من الصويا', treeNutFree: 'خالي من المكسرات', vegan: 'نباتي', nonGMO: 'غير معدّل وراثياً', nonGmo: 'غير معدّل وراثياً', kosher: 'كوشر', halal: 'حلال', labVerified: 'مُتحقق منه مخبريًا', organic: 'عضوي' }
+      const clEn: Record<string, string> = { glutenFree: 'Gluten Free', dairyFree: 'Dairy Free', soyFree: 'Soy Free', treeNutFree: 'Tree Nut Free', vegan: 'Vegan', nonGMO: 'Non-GMO', nonGmo: 'Non-GMO', kosher: 'Kosher', halal: 'Halal', labVerified: 'Lab Verified', organic: 'Organic' }
+      certifications = [...new Set(Object.entries(raw)
         .filter(([, v]) => v === true)
-        .map(([k]) => language === 'en' ? (clEn[k] || k) : (clAr[k] || k))
+        .map(([k]) => language === 'en' ? (clEn[k] || k) : (clAr[k] || k)))]
     }
-  } catch { certifications = [] }
+  } catch {
+    certifications = typeof product.certifications === 'string'
+      ? product.certifications.split(/[,،\n|]+/).map((c: string) => translate(c.trim())).filter(Boolean)
+      : []
+  }
 
   try {
     const raw = product.supplementFacts ? JSON.parse(product.supplementFacts) : null
@@ -447,7 +462,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
   try {
     const raw = product.faqs ? (typeof product.faqs === 'string' ? JSON.parse(product.faqs) : product.faqs) : null
     if (Array.isArray(raw)) {
-      faqsList = raw.map((f: any) => ({
+      faqsList = raw.filter(Boolean).map((f: any) => ({
         question: language === 'en' ? (f.question_en || f.question || '') : (f.question_ar || f.question || ''),
         answer: language === 'en' ? (f.answer_en || f.answer || '') : (f.answer_ar || f.answer || '')
       })).filter((f: any) => f.question && f.answer)
@@ -456,9 +471,14 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
     faqsList = []
   }
 
-  const rawPrice = selectedSize && selectedSize.price != null ? selectedSize.price : product.price
-  const currentPrice = Number.isFinite(Number(rawPrice)) ? Number(rawPrice) : (Number(product.price) || 0)
-  const currentOldPrice = selectedSize ? selectedSize.originalPrice : product.oldPrice
+  const sizePrice = (price: unknown) => {
+    const parsed = Number(price)
+    return price != null && String(price).trim() !== '' && Number.isFinite(parsed) && parsed >= 0
+      ? parsed : (Number(product.price) || 0)
+  }
+  const currentPrice = sizePrice(selectedSize?.price)
+  const hasSizePrice = selectedSize?.price != null && String(selectedSize.price).trim() !== ''
+  const currentOldPrice = hasSizePrice ? selectedSize.originalPrice : product.oldPrice
 
   const handleToggleWishlist = () => {
     if (!product) return
@@ -527,24 +547,29 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
           {/* Breadcrumb */}
           <motion.div
             variants={stagger}
-            initial="hidden"
+            initial={false}
             animate="show"
             className="flex items-center gap-2 text-xs font-bold text-gray-400 mb-2 overflow-x-auto whitespace-nowrap"
           >
             {[
-              { label: t('bottom_home'), action: () => router.push('/') },
-              { label: language === 'ar' ? 'المتجر' : 'Store', action: () => router.push('/products') },
-              { label: getLocalizedValue(language, product.category?.name, product.category?.nameEn, translate), action: null, primary: true }
+              { label: t('bottom_home'), href: '/' },
+              { label: language === 'ar' ? 'المتجر' : 'Store', href: '/products' },
+              {
+                label: getLocalizedValue(language, product.category?.name, product.category?.nameEn, translate),
+                href: product.categoryId
+                  ? `/categories/${getCategoryUrlParam({ id: product.categoryId, name: product.category?.name, nameEn: product.category?.nameEn })}`
+                  : '/categories',
+                primary: true
+              }
             ].map((item, i) => (
               <React.Fragment key={i}>
                 {i > 0 && <ChevronLeft size={14} className="text-gray-300 flex-shrink-0" />}
-                <motion.span
-                  variants={fadeIn}
-                  onClick={item.action || undefined}
+                <Link
+                  href={item.href}
                   className={`cursor-pointer transition-colors ${item.primary ? 'text-primary font-black' : 'hover:text-primary'}`}
                 >
                   {item.label}
-                </motion.span>
+                </Link>
               </React.Fragment>
             ))}
           </motion.div>
@@ -554,7 +579,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
 
             {/* ── Left: Images ── */}
             <motion.div
-              initial={{ opacity: 0, x: -30 }}
+              initial={false}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-6 lg:col-start-1 lg:row-start-1 order-1"
@@ -564,7 +589,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeImage}
-                    initial={{ opacity: 0, scale: 0.97 }}
+                    initial={false}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 1.02 }}
                     transition={{ duration: 0.35, ease: 'easeOut' }}
@@ -589,7 +614,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                 <motion.div
                   data-nosnippet
                   variants={stagger}
-                  initial="hidden"
+                  initial={false}
                   animate="show"
                   className="grid grid-cols-4 gap-2 max-[340px]:gap-1 xs:gap-4"
                 >
@@ -633,46 +658,6 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                   ))}
                 </motion.div>
               )}
-
-              {/* Mobile-only Product Header (Title, Price, Brand, Rating) */}
-              <div className="block lg:hidden space-y-4 px-1 mt-4">
-                {/* Category + Brand + Stars */}
-                <div className="flex flex-wrap items-center gap-2.5 max-[340px]:gap-1.5">
-                  <span className="bg-primary/10 text-primary px-3 py-1 rounded-full text-[10px] max-[340px]:text-[9px] font-black uppercase tracking-wider">{getLocalizedValue(language, product.category?.name, product.category?.nameEn, translate)}</span>
-                  {product.brand && (
-                    <Link href={`/brands/${product.brand.id}`} className="flex items-center gap-2 bg-gray-50 text-gray-700 pr-1 pl-3 py-1 rounded-full text-[11px] max-[340px]:text-[10px] font-black border border-gray-100 hover:border-primary/30 hover:bg-white transition-all shadow-sm">
-                    <BrandLogo image={product.brand.image} name={product.brand.name} size={24} className="bg-white" />
-                      <span>{getLocalizedValue(language, product.brand.name, product.brand.nameEn, translate)}</span>
-                    </Link>
-                  )}
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    {[...Array(5)].map((_, i) => <Star key={i} size={12} className="text-amber-400" fill="currentColor" />)}
-                    <span className="text-xs max-[340px]:text-[10px] font-bold text-gray-400 mr-1">{language === 'ar' ? '4.9 (120 تقييم)' : '4.9 (120 reviews)'}</span>
-                  </div>
-                </div>
-
-                {/* Title */}
-                <div className="text-lg xs:text-xl font-black text-gray-800 leading-tight break-words">
-                  {getLocalizedValue(language, product.title, product.titleEn, translate)}
-                </div>
-
-                {/* Price */}
-                <div className="flex flex-wrap items-end gap-2 xs:gap-3 py-1">
-                  <span className="text-xl xs:text-2xl font-black text-primary">{currentPrice} <span className="text-xs xs:text-base">{t('currency')}</span></span>
-                  {currentOldPrice && (
-                    <div className="flex flex-col items-start">
-                      <span className="text-sm xs:text-lg text-gray-400 line-through">{currentOldPrice} {t('currency')}</span>
-                      {discountPercent && <span className="text-xs font-black text-red-500 bg-red-50 px-2 py-0.5 rounded-full">{language === 'ar' ? `وفّر ${discountPercent}%` : `Save ${discountPercent}%`}</span>}
-                    </div>
-                  )}
-                </div>
-                {product.expiryDate && (
-                  <div className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 px-3 py-1 rounded-xl text-xs font-black border border-amber-200/50 w-fit mt-1">
-                    <Calendar size={13} />
-                    <span>{language === 'ar' ? `تاريخ الانتهاء: ${product.expiryDate}` : `Expiry Date: ${product.expiryDate}`}</span>
-                  </div>
-                )}
-              </div>
             </motion.div>
 
             {/* Specs, Advisor, and Guarantees (below Right Info on mobile, column 1 row 2 on desktop) */}
@@ -687,7 +672,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                   transition={{ duration: 0.5 }}
                   className="bg-gray-50/50 rounded-xl xs:rounded-2xl sm:rounded-[2.5rem] p-2.5 max-[340px]:p-1.5 xs:p-4 sm:p-8 border border-gray-100 space-y-3.5 xs:space-y-6"
                 >
-                  <h3 className="text-xs max-[340px]:text-[10px] xs:text-sm font-black text-gray-800 uppercase tracking-widest border-b pb-3 xs:pb-4">{t('prod_specifications')}</h3>
+                  <h2 className="text-xs max-[340px]:text-[10px] xs:text-sm font-black text-gray-800 uppercase tracking-widest border-b pb-3 xs:pb-4">{t('prod_specifications')}</h2>
                   <ul className="space-y-3 xs:space-y-4">
                     {specifications.map((spec: any, i: number) => (
                       <motion.li
@@ -711,44 +696,47 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
 
             {/* ── Right: Info ── */}
             <motion.div
-              initial="hidden"
+              initial={false}
               animate="show"
               variants={{ show: { transition: { staggerChildren: 0.1 } } }}
               className="flex flex-col gap-6 lg:gap-8 lg:col-start-2 lg:row-start-1 lg:row-span-2 order-2 lg:order-none"
             >
-              {/* Category + Brand + Stars */}
-              <motion.div variants={fadeUp} className="hidden lg:flex flex-wrap items-center gap-2.5 max-[340px]:gap-1.5 order-1">
-                <span className="bg-primary/10 text-primary px-3 py-1 rounded-full text-[10px] max-[340px]:text-[9px] font-black uppercase tracking-wider">{getLocalizedValue(language, product.category?.name, product.category?.nameEn, translate)}</span>
-                
+              {/* Category + Brand */}
+              <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-2.5 max-[340px]:gap-1.5 order-1">
+                {product.category && (
+                  <Link
+                    href={product.categoryId ? `/categories/${getCategoryUrlParam({ id: product.categoryId, name: product.category.name, nameEn: product.category.nameEn })}` : '/categories'}
+                    className="bg-primary/10 text-primary px-3 py-1 rounded-full text-[10px] max-[340px]:text-[9px] font-black uppercase tracking-wider hover:bg-primary/20 transition-colors"
+                  >
+                    {getLocalizedValue(language, product.category.name, product.category.nameEn, translate)}
+                  </Link>
+                )}
+
                 {product.brand && (
-                  <Link href={`/brands/${product.brand.id}`} className="flex items-center gap-2 bg-gray-50 text-gray-700 pr-1 pl-3 py-1 rounded-full text-[11px] max-[340px]:text-[10px] font-black border border-gray-100 hover:border-primary/30 hover:bg-white transition-all shadow-sm">
+                  <Link href={`/brands/${getBrandUrlParam(product.brand)}`} className="flex items-center gap-2 bg-gray-50 text-gray-700 pr-1 pl-3 py-1 rounded-full text-[11px] max-[340px]:text-[10px] font-black border border-gray-100 hover:border-primary/30 hover:bg-white transition-all shadow-sm">
                     <BrandLogo image={product.brand.image} name={product.brand.name} size={24} className="bg-white" />
                     <span>{getLocalizedValue(language, product.brand.name, product.brand.nameEn, translate)}</span>
                   </Link>
                 )}
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {[...Array(5)].map((_, i) => <Star key={i} size={12} className="text-amber-400" fill="currentColor" />)}
-                  <span className="text-xs max-[340px]:text-[10px] font-bold text-gray-400 mr-1">{language === 'ar' ? '4.9 (120 تقييم)' : '4.9 (120 reviews)'}</span>
-                </div>
               </motion.div>
 
               {/* Title */}
-              <motion.h1 variants={fadeUp} className="hidden lg:block text-lg xs:text-xl sm:text-2xl md:text-4xl font-black text-gray-800 leading-tight break-words order-2">
+              <motion.h1 variants={fadeUp} className="block text-lg xs:text-xl sm:text-2xl md:text-4xl font-black text-gray-800 leading-tight break-words order-2">
                 {getLocalizedValue(language, product.title, product.titleEn, translate)}
               </motion.h1>
 
               {/* Price */}
-              <motion.div variants={fadeUp} className="hidden lg:flex flex-wrap items-end gap-2 xs:gap-3 py-2 order-3">
+              <motion.div variants={fadeUp} className="flex flex-wrap items-end gap-2 xs:gap-3 py-1 lg:py-2 order-3">
                 <span className="text-xl xs:text-2xl sm:text-4xl font-black text-primary">{currentPrice} <span className="text-xs xs:text-base sm:text-xl">{t('currency')}</span></span>
                 {currentOldPrice && (
                   <div className="flex flex-col items-start">
                     <span className="text-sm xs:text-lg text-gray-400 line-through">{currentOldPrice} {t('currency')}</span>
-                    {discountPercent && <span className="text-xs font-black text-red-500 bg-red-50 px-2 py-0.5 rounded-full">وفّر {discountPercent}%</span>}
+                    {discountPercent && <span className="text-xs font-black text-red-500 bg-red-50 px-2 py-0.5 rounded-full">{language === 'ar' ? `وفّر ${discountPercent}%` : `Save ${discountPercent}%`}</span>}
                   </div>
                 )}
               </motion.div>
               {product.expiryDate && (
-                <motion.div variants={fadeUp} className="hidden lg:flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 px-3 py-1 rounded-xl text-xs font-black border border-amber-200/50 w-fit order-3 -mt-2 mb-2">
+                <motion.div variants={fadeUp} className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 px-3 py-1 rounded-xl text-xs font-black border border-amber-200/50 w-fit order-3 -mt-2 mb-2">
                   <Calendar size={13} />
                   <span>{language === 'ar' ? `تاريخ الانتهاء: ${product.expiryDate}` : `Expiry Date: ${product.expiryDate}`}</span>
                 </motion.div>
@@ -767,8 +755,8 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                         whileTap={{ scale: 0.97 }}
                         className={`flex flex-col items-center px-2 py-1.5 max-[340px]:px-1.5 max-[340px]:py-1 xs:px-6 xs:py-3 rounded-xl xs:rounded-2xl border-2 transition-all min-w-[70px] max-[340px]:min-w-[60px] xs:min-w-[100px] ${selectedSize?.size === opt.size ? 'border-primary bg-primary/5 text-primary shadow-md shadow-primary/10' : 'border-gray-100 bg-white text-gray-500 hover:border-primary/30'}`}
                       >
-                        <span className="text-xs max-[340px]:text-[10px] xs:text-sm font-black">{translate(opt.size)}</span>
-                        <span className="text-[9px] max-[340px]:text-[8px] xs:text-[10px] font-bold opacity-60">{opt.price} {t('currency')}</span>
+                        <span className="text-xs max-[340px]:text-[10px] xs:text-sm font-black">{getLocalizedValue(language, opt.size, opt.sizeEn, translate)}</span>
+                        <span className="text-[9px] max-[340px]:text-[8px] xs:text-[10px] font-bold opacity-60">{sizePrice(opt.price)} {t('currency')}</span>
                       </motion.button>
                     ))}
                   </div>
@@ -778,10 +766,10 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
               {/* Features */}
               {features.length > 0 && (
                 <motion.div variants={fadeUp} className="bg-[#f0f7f4] p-3 max-[340px]:p-2 xs:p-6 rounded-2xl xs:rounded-[2rem] border border-[#e8f0ed] space-y-2.5 max-[340px]:space-y-1.5 order-6">
-                  <h4 className="text-xs max-[340px]:text-[10px] font-black text-primary uppercase tracking-widest mb-2 flex items-center gap-1.5 xs:gap-2">
+                  <h2 className="text-xs max-[340px]:text-[10px] font-black text-primary uppercase tracking-widest mb-2 flex items-center gap-1.5 xs:gap-2">
                     <Sparkles size={14} />
                     {language === 'ar' ? 'مميزات المنتج:' : 'Product Features:'}
-                  </h4>
+                  </h2>
                   {features.map((feature: string, i: number) => (
                     <motion.div
                       key={i}
@@ -798,28 +786,10 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                 </motion.div>
               )}
 
-              {/* Description */}
-              <motion.div variants={fadeUp} className="space-y-2 pt-2 order-7">
-                <h4 className="text-xs font-black text-gray-800 uppercase tracking-widest">{t('prod_description')}:</h4>
-                <p className="text-gray-500 leading-relaxed text-sm whitespace-pre-line">{getLocalizedValue(language, product.desc, product.descEn, translate)}</p>
-              </motion.div>
-
-              {/* Key Info */}
-              {keyInfo.length > 0 && (
-                <motion.div variants={fadeUp} className="grid grid-cols-2 gap-2 max-[340px]:gap-1 xs:gap-4 py-4 xs:py-6 border-y border-gray-100 order-8">
-                  {keyInfo.map((info: any, i: number) => (
-                    <div key={i} className="space-y-1">
-                      <span className="text-[10px] max-[340px]:text-[9px] font-black text-gray-400 uppercase">{translate(info.label)}</span>
-                      <div className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-gray-800">{translate(info.value)}</div>
-                    </div>
-                  ))}
-                </motion.div>
-              )}
-
               {/* Certifications */}
               {certifications.length > 0 && (
                 <motion.div variants={fadeUp} className="space-y-3 order-9">
-                  <h4 className="text-[10px] max-[340px]:text-[9px] font-black text-gray-400 uppercase tracking-widest">{t('prod_certifications')}</h4>
+                  <h2 className="text-[10px] max-[340px]:text-[9px] font-black text-gray-400 uppercase tracking-widest">{t('prod_certifications')}</h2>
                   <div className="flex flex-wrap gap-1 xs:gap-3">
                     {certifications.map((cert: string, i: number) => (
                       <motion.div
@@ -901,9 +871,9 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                 >
                   <div className="flex items-center gap-2 pb-1 border-b border-slate-100">
                     <span className="w-1.5 h-6 bg-primary rounded-full inline-block" />
-                    <h3 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-widest">
+                    <h2 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-widest">
                       {language === 'ar' ? 'الأسئلة الشائعة حول المنتج' : 'Frequently Asked Questions'}
-                    </h3>
+                    </h2>
                   </div>
 
                   <div className="space-y-3">
@@ -957,9 +927,9 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2">
                     <span className="w-1.5 h-6 bg-primary rounded-full inline-block" />
-                    <h3 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-widest">
+                    <h2 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-widest">
                       {language === 'ar' ? 'ضمانات الجودة والخدمة في The VitaHub' : 'Quality & Service Guarantees at The VitaHub'}
-                    </h3>
+                    </h2>
                   </div>
                   <span className="text-[10px] font-black text-emerald-700 bg-emerald-100/70 px-2.5 py-0.5 rounded-full">
                     {language === 'ar' ? 'موثق 100%' : '100% Certified'}
@@ -992,7 +962,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                     {
                       icon: RotateCcw,
                       title: language === 'ar' ? 'استرجاع واستبدال مرن' : 'Flexible Returns & Exchanges',
-                      desc: language === 'ar' ? 'لديك 14 يوماً كاملة لاستبدال أو إرجاع أي عبوة غير مفتوحة بسهولة.' : '14 days flexible return policy for any unopened product.',
+                      desc: language === 'ar' ? 'لديك 7 أيام كاملة لاستبدال أو إرجاع أي عبوة غير مفتوحة بسهولة.' : '7 days flexible return policy for any unopened product.',
                       color: 'text-amber-600',
                       bg: 'bg-amber-50/70'
                     }
@@ -1007,7 +977,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                           <IconComp size={16} />
                         </div>
                         <div className="space-y-0.5 min-w-0">
-                          <h4 className="text-[11px] sm:text-xs font-black text-slate-800 leading-snug">{item.title}</h4>
+                          <h3 className="text-[11px] sm:text-xs font-black text-slate-800 leading-snug">{item.title}</h3>
                           <p className="text-[10px] font-bold text-slate-400 leading-relaxed line-clamp-2">{item.desc}</p>
                         </div>
                       </div>
@@ -1061,10 +1031,10 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                         transition={{ duration: 0.3 }}
                         className="space-y-4 max-[340px]:space-y-2.5 xs:space-y-6"
                       >
-                        <h3 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
+                        <h2 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
                           <span className="w-1 h-5 xs:w-1.5 xs:h-6 bg-primary rounded-full inline-block" />
                           {language === 'ar' ? 'لمحة عامة عن المكمل الغذائي' : 'Supplement Overview'}
-                        </h3>
+                        </h2>
                         <p className="text-slate-600 leading-relaxed font-medium text-xs max-[340px]:text-[11px] xs:text-sm whitespace-pre-line break-words">{getLocalizedValue(language, product.desc, product.descEn, translate)}</p>
                       </motion.div>
                     )}
@@ -1078,16 +1048,16 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                         transition={{ duration: 0.3 }}
                         className="space-y-4 max-[340px]:space-y-2.5 xs:space-y-6"
                       >
-                        <h3 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
+                        <h2 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
                           <span className="w-1 h-5 xs:w-1.5 xs:h-6 bg-primary rounded-full inline-block" />
                           {t('prod_usage')}
-                        </h3>
+                        </h2>
                         {product.usage ? (
                           <div className="bg-emerald-50/40 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-emerald-100/50">
                             <p className="text-slate-700 leading-relaxed text-xs max-[340px]:text-[11px] xs:text-sm whitespace-pre-line font-medium break-words">{getLocalizedValue(language, product.usage, product.usageEn, translate)}</p>
                           </div>
                         ) : (
-                          <p className="text-slate-400 text-xs max-[340px]:text-[11px] xs:text-sm italic">{language === 'ar' ? 'يرجى مراجعة ملصق العبوة للتعرف على طريقة الاستخدام المقسترحة.' : 'Please check the bottle label for suggested use.'}</p>
+                          <p className="text-slate-400 text-xs max-[340px]:text-[11px] xs:text-sm italic">{language === 'ar' ? 'يرجى مراجعة ملصق العبوة للتعرف على طريقة الاستخدام المقترحة.' : 'Please check the bottle label for suggested use.'}</p>
                         )}
                       </motion.div>
                     )}
@@ -1103,16 +1073,16 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                       >
                         {product.ingredients && (
                           <div className="space-y-2.5 max-[340px]:space-y-1.5 xs:space-y-3">
-                            <h4 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-slate-800">{language === 'ar' ? 'قائمة المكونات الكاملة:' : 'Full Ingredients List:'}</h4>
+                            <h3 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-slate-800">{language === 'ar' ? 'قائمة المكونات الكاملة:' : 'Full Ingredients List:'}</h3>
                             <p className="text-slate-600 text-xs max-[340px]:text-[11px] xs:text-sm leading-relaxed font-medium bg-slate-50 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-slate-100 break-words">{getLocalizedValue(language, product.ingredients, product.ingredientsEn, translate)}</p>
                           </div>
                         )}
                         {product.warnings && (
                           <div className="space-y-2.5 max-[340px]:space-y-1.5 xs:space-y-3">
-                            <h4 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-red-600 flex items-center gap-1.5 xs:gap-2">
+                            <h3 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-red-600 flex items-center gap-1.5 xs:gap-2">
                               <ShieldCheck size={14} className="flex-shrink-0" />
                               {language === 'ar' ? 'تحذيرات هامة وإرشادات السلامة:' : 'Important Warnings & Safety Guidelines:'}
-                            </h4>
+                            </h3>
                             <div className="bg-red-50/50 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-red-100">
                               <p className="text-[11px] max-[340px]:text-[10px] xs:text-xs text-red-700/90 leading-relaxed font-bold italic whitespace-pre-line break-words">{getLocalizedValue(language, product.warnings, product.warningsEn, translate)}</p>
                             </div>
@@ -1237,7 +1207,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
               <div className="h-px flex-1 bg-slate-200" />
             </motion.div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-4 sm:gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
               {similarProducts.map((p) => (
                 <ProductCard key={p.id} {...p} />
               ))}
@@ -1272,7 +1242,7 @@ export default function ProductPageClient({ params, initialProduct }: { params: 
                 )
                 const postTitle = translate(post.title)
                 const postExcerpt = post.content ? translate(post.content).substring(0, 120) + '...' : ''
-                const postImage = post.image || 'https://placehold.co/800x400/e8f0ed/2e7d5e?text=Health+Tip'
+                const postImage = post.image || '/logo-header.jpg'
 
                 return (
                   <motion.article 

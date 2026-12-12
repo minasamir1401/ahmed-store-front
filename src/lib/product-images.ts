@@ -107,7 +107,7 @@ type StoredProductImages = VersionedImageSource & {
 const CATALOG_IMAGE_FORMAT = 'square-v2'
 
 export const isFramedProductImage = (src?: string | null) =>
-  typeof src === 'string' && /^\/uploads\/product-frames\/v[23]-[a-f0-9]{64}\.(?:jpg|webp)$/.test(src)
+  typeof src === 'string' && /^\/uploads\/product-frames\/v[2-9]-[a-f0-9]{64}\.(?:jpg|webp)$/.test(src)
 
 // Saved images already have a first-party JPEG endpoint. Use it for both the
 // storefront and the editor instead of hotlinking sites that reject browsers.

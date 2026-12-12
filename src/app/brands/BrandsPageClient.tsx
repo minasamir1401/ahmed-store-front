@@ -3,10 +3,11 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import { ChevronLeft, Loader2, Package, Search, Sparkles } from 'lucide-react'
 import { BrandLogo } from '@/components/BrandLogo'
 import { useLanguage } from '@/context/LanguageContext'
+import { getBrandUrlParam } from '@/lib/slug'
 
 function BrandSkeleton() {
   return (
@@ -29,10 +30,20 @@ interface BrandsPageClientProps {
 export default function BrandsPageClient({ initialBrands = [] }: BrandsPageClientProps) {
   const { t, language, dir, translate } = useLanguage()
   const [brands, setBrands] = useState<any[]>(initialBrands)
-  const [brandProducts, setBrandProducts] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+
+  const brandProducts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const brand of brands) {
+      const val = brand.productCount ?? brand._count?.products
+      if (typeof val === 'number') {
+        counts[brand.id] = val
+      }
+    }
+    return counts
+  }, [brands])
 
   const fetchBrands = () => {
     setLoading(true)
@@ -43,11 +54,9 @@ export default function BrandsPageClient({ initialBrands = [] }: BrandsPageClien
         return res.json()
       })
       .then(data => {
-        setBrands(data)
+        setBrands(Array.isArray(data) ? data : [])
         setError(null)
         setLoading(false)
-        // Fetch product counts for each brand
-        fetchProductCounts(data)
       })
       .catch(err => {
         console.error(err)
@@ -59,40 +68,9 @@ export default function BrandsPageClient({ initialBrands = [] }: BrandsPageClien
       })
   }
 
-  const fetchProductCounts = async (brandsData: any[]) => {
-    const counts: Record<string, number> = {}
-    await Promise.allSettled(
-      brandsData.map(async (brand) => {
-        try {
-          const res = await fetch(`/api/brands/${brand.id}?page=1&limit=1`)
-          if (res.ok) {
-            const data = await res.json()
-            counts[brand.id] = data.products?.length || 0
-            // Try to get total from the full response
-            if (data.totalProducts !== undefined) {
-              counts[brand.id] = data.totalProducts
-            } else if (data.products) {
-              // Re-fetch with larger limit to get actual count
-              const fullRes = await fetch(`/api/brands/${brand.id}?page=1&limit=200`)
-              if (fullRes.ok) {
-                const fullData = await fullRes.json()
-                counts[brand.id] = fullData.products?.length || 0
-              }
-            }
-          }
-        } catch {
-          counts[brand.id] = 0
-        }
-      })
-    )
-    setBrandProducts(counts)
-  }
-
   useEffect(() => {
     if (initialBrands.length === 0) {
       queueMicrotask(() => fetchBrands())
-    } else {
-      fetchProductCounts(initialBrands)
     }
   }, [initialBrands.length])
 
@@ -197,7 +175,7 @@ export default function BrandsPageClient({ initialBrands = [] }: BrandsPageClien
                   return (
                     <Link 
                       key={brand.id} 
-                      href={`/brands/${brand.id}`}
+                      href={`/brands/${getBrandUrlParam(brand)}`}
                       className="group bg-white rounded-3xl p-5 border border-[#e8f0ed] hover:border-primary/20 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 hover:-translate-y-1 flex items-center gap-4"
                     >
                       {/* Brand Logo */}

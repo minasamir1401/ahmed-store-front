@@ -3,6 +3,7 @@
 import React from 'react'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
+import { serializeJsonLd } from '@/lib/seo'
 import { useLanguage } from '@/context/LanguageContext'
 
 export default function FAQPageClient() {
@@ -39,6 +40,15 @@ export default function FAQPageClient() {
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: faqs.map(({ q, a }) => ({
+          '@type': 'Question',
+          name: q,
+          acceptedAnswer: { '@type': 'Answer', text: a },
+        })),
+      }) }} />
       <Header />
       <main className="min-h-screen bg-[#f7fbf9] py-20 pb-32" dir={dir}>
         <div className="container mx-auto px-4 max-w-4xl bg-white p-8 md:p-16 rounded-[3rem] shadow-xl shadow-primary/5 border border-[#e8f0ed]">

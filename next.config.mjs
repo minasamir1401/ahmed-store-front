@@ -10,7 +10,7 @@ const nextConfig = {
     proxyClientMaxBodySize: '202mb',
   },
   images: {
-    formats: ['image/webp'],
+    formats: ['image/avif', 'image/webp'],
     qualities: [75, 80, 85],
     deviceSizes: [640, 750, 828, 1080, 1200, 1600],
     imageSizes: [64, 96, 128, 256, 384, 480],
@@ -53,7 +53,7 @@ const nextConfig = {
         ],
       },
       {
-        source: '/(facebook-feed\\.xml|facebook-feed\\.csv|facebook-catalog\\.xml|catalog-feed\\.xml)',
+        source: '/(facebook-feed\\.xml|facebook-feed\\.csv|facebook-catalog\\.xml|catalog-feed\\.xml|google-feed\\.xml)',
         headers: [
           { key: 'Access-Control-Allow-Origin', value: '*' },
           { key: 'Access-Control-Allow-Methods', value: 'GET, HEAD, OPTIONS' },
@@ -95,8 +95,8 @@ const nextConfig = {
               "font-src 'self' data: https://fonts.gstatic.com",
               "img-src 'self' data: blob: https: http:",
               [
-                "connect-src 'self' https://the-vitahub.com https://api.the-vitahub.com http://localhost:5000",
-                ...(process.env.NODE_ENV !== 'production' ? ["http://localhost:5050 http://127.0.0.1:5050"] : []),
+                "connect-src 'self' https://the-vitahub.com https://api.the-vitahub.com",
+                ...(process.env.NODE_ENV !== 'production' ? ["http://localhost:5000 http://localhost:5050 http://127.0.0.1:5050"] : []),
                 "https://www.google-analytics.com https://analytics.google.com https://connect.facebook.net https://www.facebook.com https://analytics.tiktok.com https://tr.snapchat.com https://accounts.google.com",
               ].join(' '),
               "frame-src 'self' https://accounts.google.com https://www.facebook.com",
@@ -165,6 +165,10 @@ const nextConfig = {
       {
         source: '/catalog-feed.xml',
         destination: `${BACKEND_URL}/api/catalog/facebook-feed.xml`,
+      },
+      {
+        source: '/google-feed.xml',
+        destination: `${BACKEND_URL}/api/catalog/google-feed.xml`,
       },
     ];
   },

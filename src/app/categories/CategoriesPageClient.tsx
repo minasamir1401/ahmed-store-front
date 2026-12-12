@@ -3,11 +3,12 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import { LayoutGrid, ChevronLeft, Search, Sparkles, ShieldCheck, Truck, RefreshCw, Layers } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useLanguage } from '@/context/LanguageContext'
 import SafeImage from '@/components/SafeImage'
+import { getCategoryUrlParam } from '@/lib/slug'
 
 function CategorySkeleton() {
   return (
@@ -235,7 +236,7 @@ export default function CategoriesPageClient({ initialCategories = [] }: Categor
                     className="group"
                   >
                     <Link
-                      href={`/products?category=${cat.id}`}
+                      href={`/categories/${getCategoryUrlParam(cat)}`}
                       className="flex flex-col h-full bg-white border border-slate-100 hover:border-emerald-200 rounded-3xl p-5 sm:p-7 transition-all duration-300 shadow-sm hover:shadow-xl hover:shadow-emerald-900/5 relative overflow-hidden"
                     >
                       {/* Top Corner Subtle Badge */}

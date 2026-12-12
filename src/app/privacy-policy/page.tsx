@@ -1,29 +1,23 @@
-"use client"
+import React from 'react'
+import type { Metadata } from 'next'
+import PrivacyPolicyClient from './PrivacyPolicyClient'
+import { publicPageMetadata } from '@/lib/site-metadata'
 
-import React, { useEffect } from 'react'
-import Header from '@/components/Header'
-import Footer from '@/components/Footer'
-import { useLanguage } from '@/context/LanguageContext'
+export const revalidate = 3600
+
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
+  return publicPageMetadata({
+    isEn,
+    title: isEn ? 'Privacy policy' : 'سياسة الخصوصية وحماية البيانات',
+    description: isEn ? 'Learn how The VitaHub collects, uses and protects customer information when you shop online.' : 'تعرف على سياسة الخصوصية وحماية بيانات العملاء في متجر The VitaHub للمكملات الغذائية والفيتامينات الأصلية في مصر.',
+    path: '/privacy-policy',
+    keywords: ['سياسة الخصوصية', 'حماية البيانات', 'The VitaHub privacy policy'],
+  })
+}
 
 export default function PrivacyPolicyPage() {
-  const { t, dir, language } = useLanguage()
-
-  useEffect(() => {
-    document.title = t('policy_privacy_title')
-  }, [language, t])
-
-  return (
-    <>
-      <Header />
-      <main className="min-h-screen bg-slate-50 py-20" dir={dir}>
-        <div className="container mx-auto px-4 max-w-4xl bg-white p-12 rounded-[3rem] shadow-sm">
-          <h1 className="text-4xl font-black mb-8">{t('policy_privacy_heading')}</h1>
-          <div className="text-base sm:text-lg text-slate-600 leading-relaxed whitespace-pre-line">
-            {t('policy_privacy_content')}
-          </div>
-        </div>
-      </main>
-      <Footer />
-    </>
-  )
+  return <PrivacyPolicyClient />
 }

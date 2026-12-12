@@ -20,35 +20,24 @@ export default function BrandDetailPageClient({ params, initialBrand, initialPro
   const router = useRouter()
 
   useEffect(() => {
-    if (brand) {
-      document.title = `${translate(brand.name)} | The VitaHub`
-    } else {
-      document.title = language === 'ar' ? 'الشركة غير موجودة | The VitaHub' : 'Brand Not Found | The VitaHub'
+    if (initialBrand && initialBrand.id === brandId) {
+      return
     }
-  }, [brand, language, translate])
-
-  useEffect(() => {
-    // Keep data fresh via hydration fetch, but skip spinner if we have initial state
-    Promise.all([
-      fetch(`/api/brands`),
-      fetch(`/api/products`)
-    ])
-    .then(async ([brandRes, prodRes]) => {
-      const allBrands = await brandRes.json()
-      const allProds = await prodRes.json()
-      
-      const currentBrand = allBrands.find((b: any) => b.id === brandId)
-      const brandProds = newestProducts(allProds.filter((p: any) => p.brandId === brandId))
-      
-      setBrand(currentBrand)
-      setProducts(brandProds)
-      setLoading(false)
-    })
-    .catch(err => {
-      console.error(err)
-      setLoading(false)
-    })
-  }, [brandId])
+    fetch(`/api/brands/${brandId}?page=1&limit=100`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data && !data.error) {
+          const { products: brandProds = [], ...brandData } = data
+          setBrand(brandData)
+          setProducts(newestProducts(brandProds))
+        }
+        setLoading(false)
+      })
+      .catch(err => {
+        console.error(err)
+        setLoading(false)
+      })
+  }, [brandId, initialBrand])
 
   if (loading) {
     return (

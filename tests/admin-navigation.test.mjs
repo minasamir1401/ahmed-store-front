@@ -142,6 +142,82 @@ test('direct links and returning to edit links populate the form', async () => {
   assert.equal(app.state.editingItem.id, 'product-a');
 });
 
+test('autofill fills product editors and preserves manually entered stock details on repeat', async () => {
+  let sent;
+  const app = dashboard('?tab=products&page=1&new=1', {}, (url, init) => {
+    if (url.startsWith('/api/categories?')) {
+      return Response.json([{ id: 'skin', name: 'البشرة والشعر' }, { id: 'herbal', name: 'مكملات عشبية' }]);
+    }
+    if (url.endsWith('/api/admin/products/open-autofill')) {
+      sent = JSON.parse(init.body);
+      return Response.json({
+        verification: { catalogCategoryNames: ['صحة المرأة والتوازن الهرموني', 'مكملات عشبية'] },
+        fields: {
+          desc: 'سولاراي فيتكس\n\nنظرة عامة',
+          sizeOptions: [{ size: '100 كبسولة نباتية', sizeEn: '100 VegCaps', price: 1600 }],
+          supplementFacts: [{ name: 'فيتكس', amount: '400 mg' }],
+          keyInfo: { servingSize: '1 كبسولة', dailyServingSize: '2 كبسولة يوميًا', totalServings: '100' },
+          productSpecs: { upc: '076280016451', sku: 'SOURCE-UPC', shippingWeight: '81 غ', dimensions: '5.1 × 5.1 × 10.2 سم' },
+          certifications: { vegan: true, labVerified: true },
+          directions: 'حسب ملصق العبوة',
+          warnings: 'يُحفظ بعيدًا عن متناول الأطفال.',
+          seoTitle: 'سولاراي فيتكس',
+          seoTitleEn: 'Solaray Vitex',
+        },
+      });
+    }
+  });
+  await app.settle();
+  assert.equal(app.state.isModalOpen, true);
+  assert.equal(app.state.formData.categoryId, '');
+  app.state.setFormData((form) => ({ ...form, title: 'سولاراي فيتكس' }));
+  app.state.setProductSpecsObj({ upc: '0 76280 01645 1', sku: 'LOCAL-001' });
+  app.state.setKeyInfoObj({ bestBefore: '2028-12' });
+  app.state.setSizesPricesList([{ size: '100 كبسولات نباتية', sizeEn: '', price: 1475 }]);
+  await app.settle();
+  await app.state.handleAIFill();
+  await app.settle();
+  assert.equal(sent.barcode, '0 76280 01645 1');
+  assert.equal(app.state.formData.categoryId, 'herbal');
+  assert.equal(app.state.formData.desc, 'سولاراي فيتكس\n\nنظرة عامة');
+  assert.equal(app.state.productSpecsObj.sku, 'LOCAL-001');
+  assert.equal(app.state.productSpecsObj.shippingWeight, '81 غ');
+  assert.equal(app.state.keyInfoObj.bestBefore, '2028-12');
+  assert.equal(app.state.keyInfoObj.dailyServingSize, '2 كبسولة يوميًا');
+  assert.equal(app.state.supplementFactsList[0].amount, '400 mg');
+  assert.equal(app.state.certificationsObj.labVerified, true);
+  assert.equal(app.state.formData.directions, 'حسب ملصق العبوة');
+  assert.equal(app.state.formData.warnings, 'يُحفظ بعيدًا عن متناول الأطفال.');
+  assert.equal(app.state.formData.seoTitleEn, 'Solaray Vitex');
+  await app.state.handleAIFill();
+  await app.settle();
+  assert.equal(app.state.sizesPricesList.length, 1);
+  assert.equal(app.state.sizesPricesList[0].price, 1475);
+  assert.equal(app.state.sizesPricesList[0].sizeEn, '100 VegCaps');
+});
+
+test('editing an imported product reads legacy specifications and its saved stock date', async () => {
+  const app = dashboard('?tab=products&edit=imported', {
+    imported: {
+      id: 'imported',
+      title: 'فيتكس',
+      expiryDate: '2028-12',
+      specifications: JSON.stringify([
+        { label: 'رمز المنتج (SKU)', value: 'VH-SOLARA-050' },
+        { label: 'الرمز الشريطي (UPC)', value: 'غير متاح؛ يُراجع الملصق' },
+        { label: 'مواصفة من الملف', value: 'قيمة' },
+      ]),
+      certifications: JSON.stringify({ nonGMO: true }),
+    },
+  });
+  await app.settle();
+  assert.equal(app.state.productSpecsObj.sku, 'VH-SOLARA-050');
+  assert.equal(app.state.productSpecsObj.upc, undefined);
+  assert.equal(app.state.productSpecsObj.legacyRows[0].value, 'قيمة');
+  assert.equal(app.state.keyInfoObj.bestBefore, '2028-12');
+  assert.equal(app.state.certificationsObj.nonGmo, true);
+});
+
 test('product photo uploads request framing and preserve the order of replaced and added gallery images', async () => {
   const filenames = [];
   const app = dashboard('?tab=products&edit=product-a', {

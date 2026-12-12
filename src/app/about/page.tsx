@@ -2,38 +2,32 @@ import React from 'react'
 import type { Metadata } from 'next'
 import AboutPageClient from './AboutPageClient'
 import { publicPageMetadata } from '@/lib/site-metadata'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
 
-interface PageParams {
-  searchParams: Promise<{ lang?: string }>
-}
+export const revalidate = 3600
 
-export async function generateMetadata({ searchParams }: PageParams): Promise<Metadata> {
-  const resolvedSearchParams = await searchParams
-  const isEn = resolvedSearchParams.lang === 'en'
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
   const siteUrl = await getServerSiteUrl()
 
-  const title = isEn
-    ? "About The VitaHub | Premium Vitamins & Supplements Store in Egypt"
-    : "عن The VitaHub | متجر المكملات الغذائية والأصلية الأول في مصر"
-
-  const description = isEn
-    ? "Learn about The VitaHub, the leading online store for 100% original imported supplements and vitamins in Egypt. Our vision, values, and quality commitment."
-    : "تعرف على قصة The VitaHub، متجر المكملات الغذائية والفيتامينات والبروتينات المستوردة والأصلية 100% في مصر. رؤيتنا، قيمنا، والتزامنا بصحتك ورشاقتك."
+  const title = "عن The VitaHub"
+  const description = "تعرف على قصة The VitaHub، متجر المكملات الغذائية والفيتامينات والبروتينات المستوردة والأصلية 100% في مصر. رؤيتنا، قيمنا، والتزامنا بصحتك ورشاقتك."
 
   return publicPageMetadata({
-    title,
-    description,
-    path: '/about',
-    keywords: isEn 
-      ? ['About The VitaHub', 'Vitamins Egypt', 'imported supplements Cairo']
-      : ['The VitaHub', 'ذا فيتا هوب', 'عن ذا فيتا هوب', 'مكملات أصلية مصر'],
     isEn,
+    title: isEn ? 'About our store in Egypt' : title,
+    description: isEn ? 'Learn about The VitaHub, our store in Egypt, the products we offer and how to contact us.' : description,
+    path: '/about',
+    keywords: ['The VitaHub', 'ذا فيتا هوب', 'عن ذا فيتا هوب', 'مكملات أصلية مصر'],
     siteUrl
   })
 }
 
-export default async function AboutPage() {
+export default async function AboutPage({ searchParams }: PageProps) {
+  const isEn = (await searchParams).lang === 'en'
+  const suffix = isEn ? '?lang=en' : ''
   const siteUrl = await getServerSiteUrl()
 
   const aboutSchema = {
@@ -41,9 +35,9 @@ export default async function AboutPage() {
     "@graph": [
       {
         "@type": "AboutPage",
-        "@id": `${siteUrl}/about/#webpage`,
-        "url": `${siteUrl}/about`,
-        "name": "عن The VitaHub | قصة نجاحنا وقيمنا الصحية",
+        "@id": `${siteUrl}/about${suffix}#webpage`,
+        "url": `${siteUrl}/about${suffix}`,
+        "name": isEn ? "About our store in Egypt" : "عن The VitaHub | قصة نجاحنا وقيمنا الصحية",
         "description": "تعرف على The VitaHub، المتجر الرائد للمكملات الغذائية المستوردة الأصلية في مصر."
       },
       {
@@ -60,10 +54,10 @@ export default async function AboutPage() {
         "knowsAbout": ["Sports Nutrition", "Vitamins", "Supplements", "Fitness", "Healthy Lifestyle"],
         "contactPoint": {
           "@type": "ContactPoint",
-          "telephone": "+201001234567",
+          "telephone": "+201201450111",
           "contactType": "customer service",
           "areaServed": "EG",
-          "availableLanguage": "Arabic"
+          "availableLanguage": ["Arabic", "English"]
         }
       }
     ]
@@ -73,7 +67,7 @@ export default async function AboutPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutSchema) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(aboutSchema) }}
       />
       <AboutPageClient />
     </>

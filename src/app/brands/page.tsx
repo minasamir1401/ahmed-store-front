@@ -1,16 +1,16 @@
+import { catalogApi } from '@/lib/catalog-index'
 import React from 'react'
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import BrandsPageClient from './BrandsPageClient'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { publicPageMetadata } from '@/lib/site-metadata'
+import { getBrandUrlParam } from '@/lib/slug'
 
-interface PageParams {
-  searchParams: Promise<{ lang?: string }>
-}
+export const revalidate = 300
 
-// Fetch brands server-side
 const getBrands = cache(async () => {
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  const baseUrl = catalogApi()
   if (!baseUrl) return []
 
   const cleanUrl = baseUrl.replace(/\/+$/, '')
@@ -25,61 +25,54 @@ const getBrands = cache(async () => {
   return []
 })
 
-// Dynamic metadata for the brands page
-export async function generateMetadata({ searchParams }: PageParams): Promise<Metadata> {
-  const resolvedSearchParams = await searchParams
-  const isEn = resolvedSearchParams.lang === 'en'
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
   const siteUrl = await getServerSiteUrl()
 
-  const title = isEn
-    ? "Original Global Supplement Brands | The VitaHub Egypt"
-    : "الماركات العالمية الأصلية | The VitaHub"
+  const title = "الماركات العالمية الأصلية"
+  const description = "تصفح منتجات أفضل الماركات العالمية الأصلية 100% في مصر. بروتينات، فيتامينات، وأقوى الماركات المستوردة مع توصيل سريع."
 
-  const description = isEn
-    ? "Explore original imported supplement and vitamin brands available in Egypt at The VitaHub. 100% authentic products with fast delivery."
-    : "تصفح منتجات أفضل الماركات العالمية الأصلية 100% في مصر. بروتينات، فيتامينات، وأقوى الماركات المستوردة مع توصيل سريع."
-
-  return {
-    title,
-    description,
-    metadataBase: new URL(siteUrl),
-    alternates: {
-      canonical: `${siteUrl}/brands`,
-      languages: {
-        'ar-EG': `${siteUrl}/brands`,
-        'en-EG': `${siteUrl}/brands?lang=en`,
-        'x-default': `${siteUrl}/brands`,
-      }
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/brands`,
-      siteName: 'The VitaHub',
-      locale: isEn ? 'en_US' : 'ar_EG',
-      type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/logo-header.jpg`,
-          width: 800,
-          height: 600,
-          alt: 'The VitaHub Brands',
-        }
-      ]
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [`${siteUrl}/logo-header.jpg`],
-    }
-  }
+  return publicPageMetadata({
+    isEn,
+    title: isEn ? 'Vitamin and supplement brands in Egypt' : title,
+    description: isEn ? 'Explore the supplement brands available at The VitaHub and find their products, pack sizes and prices in Egypt.' : description,
+    path: '/brands',
+    siteUrl,
+  })
 }
 
-export default async function BrandsPage() {
-  const brands = await getBrands()
+export default async function BrandsPage({ searchParams }: PageProps) {
+  const isEn = (await searchParams).lang === 'en'
+  const suffix = isEn ? '?lang=en' : ''
+  const [brands, siteUrl] = await Promise.all([getBrands(), getServerSiteUrl()])
+
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${siteUrl}/brands${suffix}#webpage`,
+    "name": isEn ? "Vitamin and supplement brands in Egypt" : "الماركات العالمية للمكملات الغذائية | The VitaHub",
+    "url": `${siteUrl}/brands${suffix}`,
+    "mainEntity": {
+      "@type": "ItemList",
+      "numberOfItems": Array.isArray(brands) ? brands.length : 0,
+      "itemListElement": (Array.isArray(brands) ? brands : []).map((b: any, idx: number) => ({
+        "@type": "ListItem",
+        "position": idx + 1,
+        "name": (isEn && b.nameEn) || b.name,
+        "url": `${siteUrl}/brands/${getBrandUrlParam(b)}${suffix}`
+      }))
+    }
+  }
 
   return (
-    <BrandsPageClient initialBrands={brands} />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }}
+      />
+      <BrandsPageClient initialBrands={brands} />
+    </>
   )
 }

@@ -6,7 +6,7 @@ import Footer from '@/components/Footer'
 import ProductCard from '@/components/ProductCard'
 import { Percent, Clock, Tag, Flame, ArrowRight, ArrowLeft, Search, SlidersHorizontal, ShieldCheck, Sparkles, RefreshCw } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import { useLanguage } from '@/context/LanguageContext'
 import { newestProducts } from '@/lib/product-display'
 import { getProductUrlParam } from '@/lib/slug'
@@ -90,7 +90,7 @@ export default function OffersPageClient({
   const fetchProducts = () => {
     setLoading(true)
     setError(null)
-    fetch('/api/products')
+    fetch('/api/products?discounted=true')
       .then(res => {
         if (!res.ok) throw new Error(language === 'ar' ? 'فشل تحميل المنتجات.' : 'Failed to load products.')
         return res.json()

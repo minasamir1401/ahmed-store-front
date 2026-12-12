@@ -1,16 +1,17 @@
+import { catalogApi } from '@/lib/catalog-index'
 import React from 'react'
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import CategoriesPageClient from './CategoriesPageClient'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { publicPageMetadata } from '@/lib/site-metadata'
+import { getCategoryUrlParam } from '@/lib/slug'
 
-interface PageParams {
-  searchParams: Promise<{ lang?: string }>
-}
+export const revalidate = 300
 
 // Fetch categories server-side
 const getCategories = cache(async () => {
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  const baseUrl = catalogApi()
   if (!baseUrl) return []
 
   const cleanUrl = baseUrl.replace(/\/+$/, '')
@@ -26,60 +27,54 @@ const getCategories = cache(async () => {
 })
 
 // Dynamic metadata for the categories page
-export async function generateMetadata({ searchParams }: PageParams): Promise<Metadata> {
-  const resolvedSearchParams = await searchParams
-  const isEn = resolvedSearchParams.lang === 'en'
+type PageProps = { searchParams: Promise<{ lang?: string }> }
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const isEn = (await searchParams).lang === 'en'
   const siteUrl = await getServerSiteUrl()
 
-  const title = isEn
-    ? "Browse Supplement Categories | The VitaHub Egypt"
-    : "تصفح أقسام المكملات الغذائية والفيتامينات | The VitaHub"
+  const title = "تصفح أقسام المكملات الغذائية والفيتامينات"
+  const description = "تصفح كافة تصنيفات وأقسام المكملات الغذائية الأصلية 100% في مصر. فيتامينات، بروتينات جيم، حوارق دهون، وصحة عامة مع توصيل سريع."
 
-  const description = isEn
-    ? "Explore our wide range of premium health supplements, vitamins, sport nutrition, and weight management categories at The VitaHub Egypt."
-    : "تصفح كافة تصنيفات وأقسام المكملات الغذائية الأصلية 100% في مصر. فيتامينات، بروتينات جيم، حوارق دهون، وصحة عامة مع توصيل سريع."
-
-  return {
-    title,
-    description,
-    metadataBase: new URL(siteUrl),
-    alternates: {
-      canonical: `${siteUrl}/categories`,
-      languages: {
-        'ar-EG': `${siteUrl}/categories`,
-        'en-EG': `${siteUrl}/categories?lang=en`,
-        'x-default': `${siteUrl}/categories`,
-      }
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/categories`,
-      siteName: 'The VitaHub',
-      locale: isEn ? 'en_US' : 'ar_EG',
-      type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/logo-header.jpg`,
-          width: 800,
-          height: 600,
-          alt: 'The VitaHub Categories',
-        }
-      ]
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [`${siteUrl}/logo-header.jpg`],
-    }
-  }
+  return publicPageMetadata({
+    isEn,
+    title: isEn ? 'Shop supplements by category in Egypt' : title,
+    description: isEn ? 'Browse vitamins, minerals, sports nutrition and other supplements by category and compare products and prices in Egypt.' : description,
+    path: '/categories',
+    siteUrl,
+  })
 }
 
-export default async function CategoriesPage() {
-  const categories = await getCategories()
+export default async function CategoriesPage({ searchParams }: PageProps) {
+  const isEn = (await searchParams).lang === 'en'
+  const suffix = isEn ? '?lang=en' : ''
+  const [categories, siteUrl] = await Promise.all([getCategories(), getServerSiteUrl()])
+
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${siteUrl}/categories${suffix}#webpage`,
+    "name": isEn ? "Shop supplements by category in Egypt" : "أقسام المكملات الغذائية والفيتامينات | The VitaHub",
+    "url": `${siteUrl}/categories${suffix}`,
+    "mainEntity": {
+      "@type": "ItemList",
+      "numberOfItems": Array.isArray(categories) ? categories.length : 0,
+      "itemListElement": (Array.isArray(categories) ? categories : []).map((cat: any, idx: number) => ({
+        "@type": "ListItem",
+        "position": idx + 1,
+        "name": (isEn && cat.nameEn) || cat.name,
+        "url": `${siteUrl}/categories/${getCategoryUrlParam(cat)}${suffix}`
+      }))
+    }
+  }
 
   return (
-    <CategoriesPageClient initialCategories={categories} />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }}
+      />
+      <CategoriesPageClient initialCategories={categories} />
+    </>
   )
 }

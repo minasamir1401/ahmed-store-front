@@ -1,7 +1,7 @@
 "use client"
 
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import { Home, Grid, Tag, Heart, User } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'

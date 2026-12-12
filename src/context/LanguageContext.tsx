@@ -1,7 +1,7 @@
 "use client"
 
-import React, { createContext, useContext, useState, useEffect } from 'react'
-import { usePathname } from 'next/navigation'
+import React, { createContext, useContext, useEffect } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { translations, translateText } from '@/lib/translations'
 
 type Language = 'ar' | 'en';
@@ -18,56 +18,28 @@ interface LanguageContextType {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<Language>('ar');
-  const pathname = usePathname();
-  const isAdmin = pathname?.startsWith('/admin') || false;
+  const pathname = usePathname()
+  const router = useRouter()
+  const params = useSearchParams()
+  const isAdmin = pathname.startsWith('/admin')
+  const language: Language = !isAdmin && params.get('lang') === 'en' ? 'en' : 'ar'
 
-  // Initialize lang and dir state on mount and url changes
+  // The URL controls the initial HTML and client navigation, including back/forward.
   useEffect(() => {
-    if (isAdmin) {
-      document.documentElement.lang = 'ar';
-      document.documentElement.dir = 'rtl';
-      setLanguageState('ar');
-      return;
+    document.documentElement.lang = language
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr'
+    if (!isAdmin) {
+      try { localStorage.setItem('vitamins_hub_lang', language) } catch {}
     }
-    
-    // Check URL search parameters first
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const urlLang = params.get('lang') as Language;
-      if (urlLang === 'ar' || urlLang === 'en') {
-        localStorage.setItem('vitamins_hub_lang', urlLang);
-        document.documentElement.lang = urlLang;
-        document.documentElement.dir = urlLang === 'ar' ? 'rtl' : 'ltr';
-        setLanguageState(urlLang);
-        return;
-      }
-    }
-
-    const saved = localStorage.getItem('vitamins_hub_lang') as Language;
-    if (saved && (saved === 'ar' || saved === 'en')) {
-      document.documentElement.lang = saved;
-      document.documentElement.dir = saved === 'ar' ? 'rtl' : 'ltr';
-      setLanguageState(saved);
-    } else {
-      document.documentElement.lang = 'ar';
-      document.documentElement.dir = 'rtl';
-    }
-  }, [isAdmin, pathname]);
+  }, [language, isAdmin])
 
   const setLanguage = (lang: Language) => {
-    if (isAdmin) {
-      setLanguageState('ar');
-      localStorage.setItem('vitamins_hub_lang', 'ar');
-      document.documentElement.lang = 'ar';
-      document.documentElement.dir = 'rtl';
-      return;
-    }
-    setLanguageState(lang);
-    localStorage.setItem('vitamins_hub_lang', lang);
-    document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-  };
+    if (isAdmin || lang === language) return
+    const url = new URL(window.location.href)
+    if (lang === 'en') url.searchParams.set('lang', 'en')
+    else url.searchParams.delete('lang')
+    router.push(url.pathname + url.search + url.hash, { scroll: false })
+  }
 
   const toggleLanguage = () => {
     setLanguage(language === 'ar' ? 'en' : 'ar');

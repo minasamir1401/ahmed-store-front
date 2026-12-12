@@ -8,7 +8,7 @@ const context = vm.createContext({ exports: {}, URL });
 vm.runInContext(ts.transpileModule(fs.readFileSync(new URL('../src/lib/product-images.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, context);
-const { productDisplayImages, productCatalogImages, savedProductImagePreview, absoluteProductImageUrl } = context.exports;
+const { productDisplayImages, productCatalogImages, savedProductImagePreview, absoluteProductImageUrl, isFramedProductImage } = context.exports;
 const product = { id: 'product-a', image: 'http://remote.example/front.png', images: '["https://remote.example/back.avif","/uploads/جانب.jpg"]', updatedAt: '2026-10-24T00:00:00Z' };
 
 test('saved product main and gallery images use first-party JPEG URLs, including legacy galleries', () => {
@@ -78,4 +78,12 @@ test('catalog metadata images resolve only to the primary 1024px JPEG endpoint e
   assert.deepEqual(urls, [
     `/api/catalog/image/prod-webp-1.jpg?format=square-v2&v=${Date.parse(framedProduct.updatedAt)}`,
   ]);
+});
+
+test('isFramedProductImage and display helpers recognize v4 framed images', () => {
+  const v4Img = `/uploads/product-frames/v4-${'e'.repeat(64)}.jpg`;
+  const v4Webp = `/uploads/product-frames/v4-${'f'.repeat(64)}.webp`;
+  assert.equal(isFramedProductImage(v4Img), true);
+  assert.equal(isFramedProductImage(v4Webp), true);
+  assert.equal(productDisplayImages({ id: 'prod-v4', image: v4Img, images: '' })[0], v4Img);
 });

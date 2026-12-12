@@ -237,7 +237,7 @@ function LoginContent() {
                     <ShieldCheck size={18} />
                   </div>
                   <div className={`space-y-1 ${isRtl ? 'text-right' : 'text-left'}`}>
-                    <h4 className="font-black text-slate-900 text-xs xl:text-sm">{feat.title}</h4>
+                    <h2 className="font-black text-slate-900 text-xs xl:text-sm">{feat.title}</h2>
                     <p className="text-[11px] xl:text-xs text-slate-500 font-medium">{feat.desc}</p>
                   </div>
                 </div>
@@ -251,9 +251,9 @@ function LoginContent() {
               <div className="text-2xl font-black text-primary leading-none uppercase tracking-wider font-[Outfit] mb-2 flex justify-center items-center gap-1" dir="ltr">
                 <span>VITAMINS</span> <span className="bg-gradient-to-r from-emerald-500 to-cyan-500 bg-clip-text text-transparent px-0.5 rounded-md border border-emerald-500/10 shadow-sm shadow-emerald-500/5">HUB</span>
               </div>
-              <h1 className="text-2xl font-black text-foreground">
+              <h2 className="text-2xl font-black text-foreground">
                 {isLogin ? t('login_heading') : t('register_heading')}
-              </h1>
+              </h2>
             </div>
 
             <motion.div

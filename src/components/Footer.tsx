@@ -1,13 +1,28 @@
 "use client"
 
 import React from 'react'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import Image from 'next/image'
 import { useLanguage } from '@/context/LanguageContext'
 
 export default function Footer() {
-  const { t, dir } = useLanguage()
+  const { t, dir, language } = useLanguage()
   const [whatsappNumber, setWhatsappNumber] = React.useState('01201450111')
+  const [newsletterEmail, setNewsletterEmail] = React.useState('')
+  const [newsletterStatus, setNewsletterStatus] = React.useState<'idle' | 'success' | 'invalid'>('idle')
+
+  const handleNewsletterSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newsletterEmail.trim())) {
+      setNewsletterStatus('invalid')
+      return
+    }
+    try {
+      localStorage.setItem('vitahub_newsletter_email', newsletterEmail.trim())
+    } catch {}
+    setNewsletterEmail('')
+    setNewsletterStatus('success')
+  }
 
   React.useEffect(() => {
     fetch('/api/settings')
@@ -34,22 +49,18 @@ export default function Footer() {
             <p className="text-xs text-gray-600 leading-relaxed">
               {t('footer_about_desc')}
             </p>
-            {/* Social Icons */}
             <div className="flex items-center gap-2 pt-1">
-              <a href="#" aria-label="Instagram" className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center hover:bg-emerald-600 hover:text-white transition-colors text-gray-600">
-                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
-                </svg>
-              </a>
-              <a href="#" aria-label="TikTok" className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center hover:bg-black hover:text-white transition-colors text-gray-600">
-                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.34 6.34 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.97a8.19 8.19 0 0 0 4.79 1.53V7.07a4.85 4.85 0 0 1-1.02-.38z"/>
-                </svg>
-              </a>
-              <a href="#" aria-label="Twitter/X" className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center hover:bg-black hover:text-white transition-colors text-gray-600">
-                <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-                </svg>
+              <Link href="/about" className="text-xs font-bold text-emerald-700 hover:underline">
+                {t('footer_about_us')}
+              </Link>
+              <span className="text-gray-300">|</span>
+              <a
+                href={`https://wa.me/20${whatsappNumber.replace(/^0/, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-bold text-emerald-700 hover:underline"
+              >
+                WhatsApp
               </a>
             </div>
           </div>
@@ -60,6 +71,7 @@ export default function Footer() {
             <ul className="space-y-2 text-xs text-gray-600">
               <li><Link href="/about" className="hover:text-emerald-700 transition-colors">{t('footer_about_us')}</Link></li>
               <li><Link href="/products" className="hover:text-emerald-700 transition-colors">{t('nav_products')}</Link></li>
+              <li><Link href="/product-directory" className="hover:text-emerald-700 transition-colors">{language === 'en' ? 'Product directory' : 'دليل المنتجات'}</Link></li>
               <li><Link href="/offers" className="hover:text-emerald-700 transition-colors">{t('nav_offers')}</Link></li>
               <li><Link href="/brands" className="hover:text-emerald-700 transition-colors">{t('nav_brands')}</Link></li>
               <li><Link href="/health-tips" className="hover:text-emerald-700 transition-colors">{t('nav_health_tips')}</Link></li>
@@ -98,17 +110,34 @@ export default function Footer() {
                 {t('footer_address')}
               </li>
             </ul>
-            <div className="flex gap-2 pt-1">
-              <input
-                type="email"
-                placeholder={t('footer_newsletter_placeholder')}
-                aria-label="Newsletter email subscription"
-                className="flex-1 min-w-0 h-9 border border-gray-300 rounded-lg px-3 text-xs focus:outline-none focus:border-emerald-600"
-              />
-              <button style={{ background: '#2e7d5e' }} className="px-3 h-9 text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity whitespace-nowrap flex-shrink-0">
-                {t('footer_subscribe')}
-              </button>
-            </div>
+            <form onSubmit={handleNewsletterSubmit} className="space-y-1.5 pt-1">
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  value={newsletterEmail}
+                  onChange={(e) => {
+                    setNewsletterEmail(e.target.value)
+                    if (newsletterStatus !== 'idle') setNewsletterStatus('idle')
+                  }}
+                  placeholder={t('footer_newsletter_placeholder')}
+                  aria-label="Newsletter email subscription"
+                  className="flex-1 min-w-0 h-9 border border-gray-300 rounded-lg px-3 text-xs focus:outline-none focus:border-emerald-600"
+                />
+                <button type="submit" style={{ background: '#2e7d5e' }} className="px-3 h-9 text-white rounded-lg text-xs font-bold hover:opacity-90 transition-opacity whitespace-nowrap flex-shrink-0 cursor-pointer">
+                  {t('footer_subscribe')}
+                </button>
+              </div>
+              {newsletterStatus === 'success' && (
+                <p className="text-[11px] font-bold text-emerald-700">
+                  {language === 'en' ? 'Subscribed successfully.' : 'تم تسجيل بريدك بنجاح.'}
+                </p>
+              )}
+              {newsletterStatus === 'invalid' && (
+                <p className="text-[11px] font-bold text-red-600">
+                  {language === 'en' ? 'Please enter a valid email address.' : 'يرجى إدخال بريد إلكتروني صحيح.'}
+                </p>
+              )}
+            </form>
           </div>
         </div>
 

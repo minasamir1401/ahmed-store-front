@@ -1,6 +1,63 @@
 // The local dashboard uses the site's API rewrite, so browser requests stay on the same origin.
 export const BACKEND_API = process.env.NODE_ENV === 'development' ? '' : (process.env.NEXT_PUBLIC_API_URL || '')
 
+export function readProductSpecifications(value: unknown) {
+  const raw = typeof value === 'string' ? JSON.parse(value) : value
+  if (!raw || typeof raw !== 'object') return {}
+  if (!Array.isArray(raw)) return raw
+
+  const known = {
+    sku: /\bsku\b|رمز المخزن/i,
+    upc: /\b(?:upc|gtin|ean)\b|باركود|الرمز الشريطي/i,
+    shippingWeight: /shipping weight|وزن الشحن/i,
+    dimensions: /dimensions|الأبعاد/i,
+  }
+  const result: Record<string, unknown> = {}
+  const legacyRows = []
+  for (const row of raw) {
+    if (!row || typeof row !== 'object') continue
+    const title = [row.label, row.label_en, row.key].filter(Boolean).join(' ')
+    const key = Object.keys(known).find(key => known[key as keyof typeof known].test(title))
+    if (!key) {
+      legacyRows.push(row)
+      continue
+    }
+    const field = String(row.value || '').trim()
+    if (!field || /^(?:غير متاح|يُ?راجع)|^(?:n\/a|unknown|see (?:the )?label)\b/i.test(field) ||
+      (key === 'upc' && !/^[\d -]{8,24}$/.test(field))) continue
+    result[key] = field
+    if (row.value_en) result[key + '_en'] = row.value_en
+  }
+  if (legacyRows.length) result.legacyRows = legacyRows
+  return result
+}
+
+type SizeOption = { size: string; sizeEn?: string; price?: number | string | null }
+
+function normalizedSizeLabel(size = '') {
+  return size.toLowerCase()
+    .replace(/[\u0660-\u0669]/g, digit => String(digit.charCodeAt(0) - 0x660))
+    .replace(/\bsoftgels?\b|كبسول[ةات]+\s+هلامي[ةات]*/gi, 'softgel')
+    .replace(/\b(?:veg(?:etable|etarian)?\s*)?caps(?:ules?)?\b|كبسول[ةات]+(?:\s+نباتي[ةات]*)?/gi, 'capsule')
+    .replace(/\b(?:tabs?|tablets?)\b|أقراص|قرص/gi, 'tablet')
+    .replace(/\bgumm(?:y|ies)\b|علك(?:ة|ات)/gi, 'gummy')
+    .replace(/\s+/g, '').trim()
+}
+
+export function mergeAutofillSizes(previous: SizeOption[], imported: SizeOption[]) {
+  const result = [...previous]
+  for (const option of imported) {
+    const keys = [normalizedSizeLabel(option.size), normalizedSizeLabel(option.sizeEn)].filter(Boolean)
+    const index = result.findIndex(row => keys.some(key => key === normalizedSizeLabel(row.size) || key === normalizedSizeLabel(row.sizeEn)))
+    if (index < 0) result.push(option)
+    else {
+      const current = result[index]
+      result[index] = { ...option, ...current, sizeEn: current.sizeEn || option.sizeEn }
+    }
+  }
+  return result
+}
+
 export const DEFAULT_DOSAGE_CALCULATOR = {
   enabled: true,
   genderTarget: 'both',

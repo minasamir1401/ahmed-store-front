@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import Image from 'next/image'
 import { Loader2, Calendar, Clock, ChevronLeft, ChevronRight } from 'lucide-react'
 import ProductCard from '@/components/ProductCard'
@@ -12,10 +12,8 @@ import { useLanguage } from '@/context/LanguageContext'
 import SkeletonCard from '@/components/ui/SkeletonCard'
 import { newestProducts } from '@/lib/product-display'
 import { productDisplayImages } from '@/lib/product-images'
-import { getProductUrlParam } from '@/lib/slug'
+import { getCategoryUrlParam, getProductUrlParam } from '@/lib/slug'
 import SafeImage from '@/components/SafeImage'
-
-const MotionImage = motion(Image)
 
 interface HomeClientProps {
   initialProducts?: any[]
@@ -255,14 +253,14 @@ export default function HomeClient({
                                       ? 'right-4 xs:right-8 md:right-16 text-right' 
                                       : 'left-4 xs:left-8 md:left-16 text-left'
                                   }`}>
-                                    <motion.h1 
+                                    <motion.h2
                                       initial={{ opacity: 0, x: dir === 'rtl' ? 40 : -40 }}
                                       animate={{ opacity: 1, x: 0 }}
                                       transition={{ delay: 0.2, duration: 0.5 }}
                                       className="text-lg xs:text-2xl sm:text-3xl md:text-5xl font-black text-slate-800 mb-1.5 sm:mb-3 leading-tight"
                                     >
                                       {translate(slide.title)}
-                                    </motion.h1>
+                                    </motion.h2>
                                     <motion.p 
                                       initial={{ opacity: 0, x: dir === 'rtl' ? 30 : -30 }}
                                       animate={{ opacity: 1, x: 0 }}
@@ -377,14 +375,14 @@ export default function HomeClient({
                             ? 'right-4 xs:right-8 md:right-16 text-right' 
                             : 'left-4 xs:left-8 md:left-16 text-left'
                         }`}>
-                          <motion.h1 
+                          <motion.h2
                             initial={{ opacity: 0, x: dir === 'rtl' ? 40 : -40 }}
                             animate={{ opacity: 1, x: 0 }}
                             transition={{ delay: 0.3, duration: 0.6 }}
                             className="text-lg xs:text-2xl sm:text-3xl md:text-5xl font-black text-slate-800 mb-1.5 sm:mb-3 leading-tight"
                           >
                             {translate(hero.title)}
-                          </motion.h1>
+                          </motion.h2>
                           <motion.p 
                             initial={{ opacity: 0, x: dir === 'rtl' ? 30 : -30 }}
                             animate={{ opacity: 1, x: 0 }}
@@ -404,21 +402,23 @@ export default function HomeClient({
                           </motion.div>
                         </div>
                         
-                        <div className="absolute inset-0 w-full h-full">
-                          <MotionImage 
-                            initial={false}
-                            animate={{ scale: 1, opacity: 1 }}
-                            src={heroImg} 
+                        <motion.div
+                          initial={false}
+                          animate={{ scale: 1, opacity: 1 }}
+                          className="absolute inset-0 w-full h-full"
+                        >
+                          <Image
+                            src={heroImg}
                             fill
                             preload
                             loading="eager"
                             fetchPriority="high"
                             quality={80}
-                            className="object-cover" 
+                            className="object-cover"
                             sizes="(max-width: 1024px) 100vw, 66vw"
                             alt={heroAlt}
                           />
-                        </div>
+                        </motion.div>
                         <div className={`absolute inset-0 z-[1] ${
                           language === 'ar'
                             ? 'bg-gradient-to-l from-[#e8f5f0]/95 via-[#e8f5f0]/50 to-transparent'
@@ -451,11 +451,11 @@ export default function HomeClient({
                         />
                         {(translate(hero.side1Title) || translate(hero.side1Desc)) && (
                           <div className={`relative z-10 p-4 sm:p-6 w-full ${language === 'ar' ? 'text-right' : 'text-left'}`}>
-                            <h3 className={`text-xs xs:text-sm sm:text-lg font-black text-slate-800 ${
+                            <h2 className={`text-xs xs:text-sm sm:text-lg font-black text-slate-800 ${
                               language === 'ar' 
                                 ? 'border-r-[3px] sm:border-r-4 border-emerald-500 pr-1.5 sm:pr-3' 
                                 : 'border-l-[3px] sm:border-l-4 border-emerald-500 pl-1.5 sm:pl-3'
-                            }`}>{translate(hero.side1Title)}</h3>
+                            }`}>{translate(hero.side1Title)}</h2>
                             <p className={`text-[8px] xs:text-[10px] sm:text-xs text-slate-600 font-bold mt-1 sm:mt-2 ${
                               language === 'ar' ? 'pr-2.5 sm:pr-4' : 'pl-2.5 sm:pl-4'
                             }`}>{translate(hero.side1Desc)}</p>
@@ -486,11 +486,11 @@ export default function HomeClient({
                         />
                         {(translate(hero.side2Title) || translate(hero.side2Desc)) && (
                           <div className={`relative z-10 p-4 sm:p-6 w-full ${language === 'ar' ? 'text-right' : 'text-left'}`}>
-                            <h3 className={`text-xs xs:text-sm sm:text-lg font-black text-slate-800 ${
+                            <h2 className={`text-xs xs:text-sm sm:text-lg font-black text-slate-800 ${
                               language === 'ar' 
                                 ? 'border-r-[3px] sm:border-r-4 border-amber-500 pr-1.5 sm:pr-3' 
                                 : 'border-l-[3px] sm:border-l-4 border-amber-500 pl-1.5 sm:pl-3'
-                            }`}>{translate(hero.side2Title)}</h3>
+                            }`}>{translate(hero.side2Title)}</h2>
                             <p className={`text-[8px] xs:text-[10px] sm:text-xs text-slate-600 font-bold mt-1 sm:mt-2 ${
                               language === 'ar' ? 'pr-2.5 sm:pr-4' : 'pl-2.5 sm:pl-4'
                             }`}>{translate(hero.side2Desc)}</p>
@@ -560,7 +560,7 @@ export default function HomeClient({
                 >
                   {categories.map((cat: any, idx: number) => {
                     const title = language === 'en' ? (cat.nameEn || translate(cat.name)) : cat.name;
-                    const href = `/products?category=${cat.id}`;
+                    const href = `/categories/${getCategoryUrlParam(cat)}`;
                     const defaultCatImg = 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=500&q=80';
                     const img = cat.image || defaultCatImg;
 
@@ -627,7 +627,7 @@ export default function HomeClient({
                         if (catObj) {
                           title = language === 'en' ? (catObj.nameEn || translate(catObj.name)) : catObj.name;
                           imageSrc = item.img || catObj.image || imageSrc;
-                          href = `/products?category=${item.id}`;
+                          href = `/categories/${getCategoryUrlParam(catObj)}`;
                         }
                       } else {
                         const prodObj = allProducts.find(p => p.id === item.id);
@@ -811,7 +811,7 @@ export default function HomeClient({
                   const postTitle = language === 'en' ? (post.titleEn || translate(post.title)) : post.title
                   const postContent = language === 'en' ? (post.contentEn || translate(post.content)) : post.content
                   const postExcerpt = postContent ? postContent.substring(0, 120) + '...' : ''
-                  const postImage = post.image || 'https://placehold.co/800x400/e8f0ed/2e7d5e?text=Health+Tip'
+                  const postImage = post.image || '/logo-header.jpg'
 
                   return (
                     <motion.article 
@@ -990,11 +990,11 @@ function CategoryProductRow({ category, products, language, t, translate, dir }:
             {categoryName}
           </h3>
           <span className="bg-primary/10 text-primary text-[10px] sm:text-xs font-black px-2.5 py-0.5 rounded-full">
-            {language === 'ar' ? `${products.length} منتج` : `${products.length} Products`}
+            {language === 'ar' ? `${category.count ?? products.length} منتج` : `${category.count ?? products.length} Products`}
           </span>
         </div>
         <Link 
-          href={`/products?category=${category.id}`} 
+          href={`/categories/${getCategoryUrlParam(category)}`} 
           className="text-xs font-black text-primary hover:text-[#235f47] transition-colors flex items-center gap-1"
         >
           {t('view_all_category')}

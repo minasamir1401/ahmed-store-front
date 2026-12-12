@@ -1,157 +1,82 @@
-import { MetadataRoute } from 'next'
+import type { MetadataRoute } from 'next'
+import { catalogApi, getCatalog } from '@/lib/catalog-index'
 import { getServerSiteUrl } from '@/lib/seo'
-import { absoluteProductImageUrl, productImageVersion, productMainImage, withImageVersion } from '@/lib/product-images'
-import { getProductUrlParam } from '@/lib/slug'
+import { absoluteProductImageUrl, productCatalogImages } from '@/lib/product-images'
+import { getBrandUrlParam, getCategoryUrlParam, getProductUrlParam } from '@/lib/slug'
 
-type SitemapChangeFrequency = NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
+// Generate at request time so an unavailable API during a build cannot freeze
+// a static-only sitemap into the deployment. The complete catalog is cached.
+export const dynamic = 'force-dynamic'
 
-type ProductSitemapItem = {
+type Entity = {
   id: string
-  updatedAt?: string
-  createdAt?: string
-  image?: string | null
-  imageAlt?: string | null
-  title?: string | null
-  titleEn?: string | null
-  imageUpdatedAt?: string | null
+  name?: string | null
+  nameEn?: string | null
+  updatedAt?: string | null
+  createdAt?: string | null
 }
 
-type BrandSitemapItem = {
-  id: string
-  updatedAt?: string
-  createdAt?: string
-}
-
-type TipSitemapItem = {
-  id: string
-  updatedAt?: string
-  createdAt?: string
-}
-
-const absoluteUrl = (baseUrl: string, path: string) => `${baseUrl.replace(/\/+$/, '')}${path.startsWith('/') ? '' : '/'}${path}`
-
-const changedAt = (item: { updatedAt?: string; createdAt?: string }) => {
-  return item.updatedAt ? new Date(item.updatedAt) : new Date(item.createdAt || Date.now())
-}
-
-const escapeXmlUrl = (url: string) => {
-  if (!url) return ''
-  // Replace raw '&' with '&amp;' (only if it is not already escaped)
-  return url.replace(/&(?!amp;|lt;|gt;|quot;|apos;)/g, '&amp;')
-}
-
-const sitemapEntry = (url: string, changeFrequency: SitemapChangeFrequency, priority: number, lastModified = new Date()) => {
-  const cleanUrl = escapeXmlUrl(url)
-  return {
-    url: cleanUrl,
-    lastModified,
-    changeFrequency,
-    priority,
-    alternates: {
-      languages: {
-        'ar-EG': cleanUrl,
-        'en-EG': escapeXmlUrl(`${cleanUrl}${cleanUrl.includes('?') ? '&' : '?'}lang=en`)
-      }
-    }
+async function getEntities(resource: string): Promise<Entity[]> {
+  try {
+    const response = await fetch(`${catalogApi()}/api/${resource}`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const items = await response.json()
+    if (Array.isArray(items)) return items
+  } catch (error) {
+    console.error(`Sitemap: failed to load ${resource}`, error)
   }
+  // Ancillary data must not prevent discovery of the products.
+  return []
 }
 
-const fetchProductPage = async (backendUrl: string, page: number): Promise<ProductSitemapItem[]> => {
-  const res = await fetch(`${backendUrl}/api/products?page=${page}&limit=100`, { next: { revalidate: 3600 } })
-  if (!res.ok) return []
-  const data = await res.json()
-  return Array.isArray(data.items) ? data.items : []
-}
+// The installed Next metadata serializer inserts URL strings directly into XML.
+const xmlUrl = (url: string) => new URL(url).href.replaceAll('&', '&amp;')
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = await getServerSiteUrl()
-
-  const routes = [
-    sitemapEntry(absoluteUrl(baseUrl, ''), 'daily', 1.00),
-    sitemapEntry(absoluteUrl(baseUrl, '/products'), 'daily', 0.95),
-    sitemapEntry(absoluteUrl(baseUrl, '/categories'), 'weekly', 0.80),
-    sitemapEntry(absoluteUrl(baseUrl, '/offers'), 'daily', 0.90),
-    sitemapEntry(absoluteUrl(baseUrl, '/brands'), 'weekly', 0.80),
-    sitemapEntry(absoluteUrl(baseUrl, '/health-tips'), 'daily', 0.80),
-    sitemapEntry(absoluteUrl(baseUrl, '/bmi-calculator'), 'monthly', 0.70),
-    sitemapEntry(absoluteUrl(baseUrl, '/about'), 'monthly', 0.60),
-    sitemapEntry(absoluteUrl(baseUrl, '/faq'), 'monthly', 0.50),
-    sitemapEntry(absoluteUrl(baseUrl, '/shipping'), 'monthly', 0.50),
-    sitemapEntry(absoluteUrl(baseUrl, '/returns'), 'monthly', 0.50),
-  ]
-
-  const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
-  if (!backendUrl) return routes
-
-  const cleanBackendUrl = backendUrl.replace(/\/+$/, '')
-
-  try {
-    let products: ProductSitemapItem[] = []
-
-    // Fetch page 1 first to check total
-    const p1Res = await fetch(`${cleanBackendUrl}/api/products?page=1&limit=100`, { next: { revalidate: 3600 } })
-    if (p1Res.ok) {
-      const p1Data = await p1Res.json()
-      const items = Array.isArray(p1Data.items) ? p1Data.items : []
-      products = products.concat(items)
-      
-      const total = typeof p1Data.total === 'number' ? p1Data.total : 0
-      const totalPages = Math.ceil(total / 100)
-
-      if (totalPages > 1) {
-        const maxPages = Math.min(totalPages, 500)
-        const batchSize = 5
-        for (let page = 2; page <= maxPages; page += batchSize) {
-          const pages = Array.from({ length: Math.min(batchSize, maxPages - page + 1) }, (_, index) => page + index)
-          const batchItems = await Promise.all(pages.map((pageNumber) => fetchProductPage(cleanBackendUrl, pageNumber).catch(() => [])))
-          batchItems.forEach(items => {
-            products = products.concat(items)
-          })
-        }
-      }
+  const [siteUrl, products, categories, brands, articles] = await Promise.all([
+    getServerSiteUrl(), getCatalog(), getEntities('categories'), getEntities('brands'), getEntities('medical-tips'),
+  ])
+  const entries: MetadataRoute.Sitemap = []
+  function add(path: string, entity?: Entity, image?: string, bilingual = true) {
+    const url = xmlUrl(siteUrl + path)
+    const en = xmlUrl(siteUrl + path + (path.includes('?') ? '&' : '?') + 'lang=en')
+    const modified = entity?.updatedAt || entity?.createdAt
+    const common = {
+      ...(modified && Number.isFinite(Date.parse(modified)) ? { lastModified: new Date(modified) } : {}),
+      ...(image ? { images: [xmlUrl(image)] } : {}),
+      ...(bilingual ? { alternates: { languages: {
+        ar: url, en, 'ar-EG': url, 'en-EG': en, 'x-default': url,
+      } } } : {}),
     }
-
-    // Fetch brands & medical-tips (they are not paginated)
-    const [brandsRes, tipsRes] = await Promise.all([
-      fetch(`${cleanBackendUrl}/api/brands`, { next: { revalidate: 3600 } }),
-      fetch(`${cleanBackendUrl}/api/medical-tips`, { next: { revalidate: 3600 } })
-    ])
-
-    const brandsData = brandsRes.ok ? await brandsRes.json() : []
-    const tipsData = tipsRes.ok ? await tipsRes.json() : []
-    const brands: BrandSitemapItem[] = Array.isArray(brandsData) ? brandsData : []
-    const tips: TipSitemapItem[] = Array.isArray(tipsData) ? tipsData : []
-
-    return [
-      ...routes,
-      ...products.map((product) => {
-        const entry = sitemapEntry(
-          absoluteUrl(baseUrl, `/product/${getProductUrlParam(product)}`),
-          'daily',
-          0.90,
-          changedAt(product)
-        )
-        const imageUrl = absoluteProductImageUrl(productMainImage(product.image), baseUrl)
-        return imageUrl ? {
-          ...entry,
-          images: [escapeXmlUrl(withImageVersion(imageUrl, productImageVersion(product)))]
-        } : entry
-      }),
-      ...brands.map((brand) => sitemapEntry(
-        absoluteUrl(baseUrl, `/brands/${brand.id}`),
-        'weekly',
-        0.70,
-        changedAt(brand)
-      )),
-      ...tips.map((tip) => sitemapEntry(
-        absoluteUrl(baseUrl, `/health-tips/${tip.id}`),
-        'weekly',
-        0.70,
-        changedAt(tip)
-      ))
-    ]
-  } catch (err) {
-    console.error('Sitemap generation error:', err)
-    return routes
+    entries.push({ url, ...common })
+    if (bilingual) entries.push({ url: en, ...common })
   }
+
+  for (const path of ['/', '/products', '/product-directory', '/categories', '/brands', '/offers', '/health-tips', '/bmi-calculator', '/faq', '/about', '/privacy-policy']) add(path)
+  for (const path of ['/shipping', '/returns']) add(path, undefined, undefined, false)
+  for (let page = 2; page <= Math.ceil(products.length / 24); page++) add(`/products?page=${page}`)
+
+  const categoryCounts = new Map<string, number>()
+  const brandIds = new Set<string>()
+  for (const product of products) {
+    if (product.categoryId) categoryCounts.set(product.categoryId, (categoryCounts.get(product.categoryId) || 0) + 1)
+    if (product.brandId) brandIds.add(product.brandId)
+    const image = absoluteProductImageUrl(productCatalogImages(product)[0], siteUrl)
+    add(`/product/${getProductUrlParam(product)}`, product, image)
+  }
+  for (const category of categories) {
+    const count = categoryCounts.get(category.id) || 0
+    if (!count) continue
+    const path = `/categories/${getCategoryUrlParam(category)}`
+    add(path)
+    for (let page = 2; page <= Math.ceil(count / 24); page++) add(`${path}?page=${page}`)
+  }
+  for (const brand of brands) {
+    if (brandIds.has(brand.id)) add(`/brands/${getBrandUrlParam(brand)}`)
+  }
+  for (const article of articles) add(`/health-tips/${article.id}`, article)
+  return entries
 }

@@ -462,21 +462,6 @@ function ProductsContent({
   const LIMIT = 24
   const skipNextFetchRef = React.useRef(initialLoaded)
 
-  // Restore saved pagination after hydration so SSR and initial client markup always match.
-  React.useEffect(() => {
-    if (!pageParam && typeof window !== 'undefined') {
-      const saved = sessionStorage.getItem('vitahub_last_products_page')
-      const savedPage = saved ? parseInt(saved, 10) : 0
-      if (savedPage > 1 && savedPage !== currentPage) {
-        skipNextFetchRef.current = false
-        const url = new URL(window.location.href)
-        url.searchParams.set('page', String(savedPage))
-        window.history.replaceState(null, '', url.toString())
-        setCurrentPage(savedPage)
-      }
-    }
-  }, [])
-
   // Keep state in sync with URL searchParams (e.g. browser back/forward)
   React.useEffect(() => {
     const p = searchParams.get('page')
@@ -485,10 +470,6 @@ function ProductsContent({
       setCurrentPage(pageNum)
     }
   }, [searchParams])
-
-  React.useEffect(() => {
-    document.title = t('products_title')
-  }, [language, t])
 
   const handlePageChange = (newPage: number) => {
     if (newPage === currentPage) return
@@ -501,10 +482,8 @@ function ProductsContent({
       const nextUrl = new URL(window.location.href)
       if (newPage > 1) {
         nextUrl.searchParams.set('page', String(newPage))
-        sessionStorage.setItem('vitahub_last_products_page', String(newPage))
       } else {
         nextUrl.searchParams.delete('page')
-        sessionStorage.removeItem('vitahub_last_products_page')
       }
       window.history.pushState(null, '', nextUrl.toString())
     }
@@ -770,6 +749,7 @@ function ProductsContent({
           {/* Products Area */}
           <div className="flex-1 min-w-0">
             <div id="products-grid-top" className="scroll-mt-24" />
+            <h2 className="sr-only">{language === 'ar' ? 'قائمة المنتجات' : 'Products Catalog'}</h2>
             {error ? (
               <div className="text-center py-16 bg-red-50/50 rounded-[2rem] border border-red-100 max-w-md mx-auto px-6 relative z-20">
                 <div className="w-12 h-12 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 font-bold text-lg">!</div>
@@ -830,7 +810,7 @@ function ProductsContent({
                 <motion.div
                   key={`${JSON.stringify(selectedCats)}-${JSON.stringify(priceValue)}-${sortBy}`}
                   variants={containerVariants}
-                  initial="hidden"
+                  initial={false}
                   animate="show"
                   className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"
                 >
@@ -845,6 +825,13 @@ function ProductsContent({
                   currentPage={currentPage}
                   totalPages={totalPages}
                   onPageChange={handlePageChange}
+                  getPageHref={(p) => {
+                    const params = new URLSearchParams(searchParams.toString())
+                    if (p > 1) params.set('page', String(p))
+                    else params.delete('page')
+                    const qs = params.toString()
+                    return `/products${qs ? `?${qs}` : ''}`
+                  }}
                   language={language}
                   dir={dir}
                 />

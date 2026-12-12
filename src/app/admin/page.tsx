@@ -1,6 +1,7 @@
-﻿"use client"
+"use client"
 
 import React from 'react'
+import Link from 'next/link'
 import {
   LayoutDashboard, Package, Tag, Award, FileText, Plus, Edit2, Trash2, Eye,
   Loader2, Lock, User, LogIn, X, Image as ImageIcon, Upload, CheckCircle2, AlertCircle, Layers, Building2, Search, RotateCcw, Sparkles, Menu, ShoppingCart, Printer, Truck, Calendar, Clock, Smartphone, Stethoscope, Activity, ArrowRight, Copy, Check, MessageSquare, Receipt, Share2
@@ -563,6 +564,13 @@ ${itemsText}
                   </button>
                   {activeTab === 'products' && (
                     <>
+                      <Link
+                        href="/admin/seo-auditor"
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white flex-1 md:flex-none px-4 md:px-6 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/15 hover:scale-[1.02] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        <Sparkles size={16} />
+                        <span>البحث عن SEO منتجات أقوى</span>
+                      </Link>
                       <input 
                         type="file" 
                         ref={excelInputRef} 

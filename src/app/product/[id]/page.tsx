@@ -1,10 +1,12 @@
 import ProductPageClient from './ProductPageClient'
 import type { Metadata } from 'next'
 import { cache } from 'react'
+import { catalogApi } from '@/lib/catalog-index'
 import { absoluteProductImageUrl, productImageAlt, productCatalogImages } from '@/lib/product-images'
-import { getServerSiteUrl as getSiteUrl } from '@/lib/seo'
-import { getProductIdFromParam, getProductUrlParam } from '@/lib/slug'
-import { redirect } from 'next/navigation'
+import { getServerSiteUrl as getSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { publicPageMetadata } from '@/lib/site-metadata'
+import { getCategoryUrlParam, getProductIdFromParam, getProductUrlParam } from '@/lib/slug'
+import { notFound, permanentRedirect } from 'next/navigation'
 
 interface PageParams {
   params: Promise<{
@@ -28,6 +30,8 @@ type ProductData = {
   descEn?: string | null
   seoDesc?: string | null
   seoDescEn?: string | null
+  seoTitle?: string | null
+  seoTitleEn?: string | null
   seoKeywords?: string | null
   seoKeywordsEn?: string | null
   image?: string | null
@@ -38,30 +42,52 @@ type ProductData = {
   updatedAt?: string | null
   imageUpdatedAt?: string | null
   price: number
+  oldPrice?: number | null
+  sizes?: string | null
+  sizesPrices?: string | null
+  sizeOptions?: string | null
   productSpecs?: string | null
   specifications?: string | null
   categoryId?: string | null
-  category?: { name?: string | null; nameEn?: string | null } | null
-  brand?: { name?: string | null } | null
+  category?: { id?: string | null; name?: string | null; nameEn?: string | null } | null
+  brand?: { id?: string | null; name?: string | null; nameEn?: string | null } | null
   faqs?: string | null
 }
 
 type JsonLd = Record<string, unknown>
 
-// Server-side fetching with cache
+// Server-side fetching with short ISR revalidation
 const getProduct = cache(async (id: string): Promise<ProductData | null> => {
-  const realId = getProductIdFromParam(id)
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
-  if (!baseUrl) return null
+  if (!id) return null
+  const res = await fetch(catalogApi() + '/api/products/' + encodeURIComponent(id), {
+    next: { revalidate: 60 },
+    signal: AbortSignal.timeout(10000),
+  })
+  // Only a confirmed absence is a 404. Propagate outages as server errors so
+  // crawlers can retry instead of treating an existing page as removed.
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error('Product service returned ' + res.status)
+  const data = await res.json()
+  if (data?.id !== id) throw new Error('Invalid product response')
+  return data
+})
 
-  const targetUrl = `${baseUrl.replace(/\/+$/, '')}/api/products/${realId}`
+const getRelatedData = cache(async (id: string): Promise<{ relatedProducts: any[]; medicalTips: any[] }> => {
+  const realId = id
+  const targetUrl = catalogApi() + '/api/products/' + encodeURIComponent(id) + '/related'
   try {
-    const res = await fetch(targetUrl, { cache: 'no-store' })
-    if (res.ok) return await res.json()
+    const res = await fetch(targetUrl, { next: { revalidate: 120 }, signal: AbortSignal.timeout(3500) })
+    if (res.ok) {
+      const data = await res.json()
+      return {
+        relatedProducts: Array.isArray(data?.relatedProducts) ? data.relatedProducts : [],
+        medicalTips: Array.isArray(data?.medicalTips) ? data.medicalTips : [],
+      }
+    }
   } catch (e) {
-    console.error(`Failed server-side fetch for product ${realId} from ${targetUrl}:`, e)
+    console.error(`Failed server-side fetch for related products ${realId}:`, e)
   }
-  return null
+  return { relatedProducts: [], medicalTips: [] }
 })
 
 const cleanSeoText = (value: string) => {
@@ -81,7 +107,9 @@ const limitSeoText = (value: string, maxLength: number) => {
 }
 
 const productSeoTitle = (product: ProductData, isEn: boolean) => {
-  let title = isEn ? (product.titleEn || product.title) : product.title
+  let title = isEn
+    ? (product.seoTitleEn || product.titleEn || product.title)
+    : (product.seoTitle || product.title)
   if (!title) return ''
 
   // Clean up any existing "| The VitaHub" or "| ذا فيتا هوب" from the title
@@ -90,8 +118,8 @@ const productSeoTitle = (product: ProductData, isEn: boolean) => {
     .replace(/\s*\|\s*ذا\s*فيتا\s*هوب/g, '')
     .trim()
 
-  const brandName = product.brand?.name || ''
-  if (brandName) {
+  const brandName = (isEn && product.brand?.nameEn) || product.brand?.name || ''
+  if (brandName && !/^other$/i.test(brandName) && !(isEn ? product.seoTitleEn : product.seoTitle)) {
     const lowerTitle = title.toLowerCase()
     const lowerBrand = brandName.toLowerCase()
     if (!lowerTitle.includes(lowerBrand)) {
@@ -99,7 +127,7 @@ const productSeoTitle = (product: ProductData, isEn: boolean) => {
     }
   }
 
-  return limitSeoText(title, 62)
+  return cleanSeoText(title)
 }
 
 const productSeoDescription = (product: ProductData, isEn: boolean) => {
@@ -130,19 +158,15 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
   const canonicalUrl = `${siteUrl}/product/${expectedParam}`
   
   if (!product) {
-    return {
-      title: isEn ? 'Product Not Found | The VitaHub' : 'المنتج غير موجود | The VitaHub',
+    return publicPageMetadata({
+      title: isEn ? 'Product Not Found' : 'المنتج غير موجود',
       description: isEn ? 'The product you are looking for is currently unavailable.' : 'المنتج الذي تبحث عنه غير متوفر حالياً.',
-      metadataBase: new URL(siteUrl),
-      alternates: {
-        canonical: canonicalUrl,
-        languages: {
-          'ar-EG': canonicalUrl,
-          'en-EG': `${canonicalUrl}?lang=en`,
-          'x-default': canonicalUrl
-        }
-      }
-    }
+      path: `/product/${resolvedParams.id}`,
+      isEn,
+      siteUrl,
+      noindex: true,
+      includeHreflang: false,
+    })
   }
 
   const seoImages = productSeoImages(product, siteUrl)
@@ -150,27 +174,36 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
   const imageAlt = productImageAlt(product, product.title)
   const title = productSeoTitle(product, isEn)
   const description = productSeoDescription(product, isEn)
+  const canonicalWithLang = isEn ? `${canonicalUrl}?lang=en` : canonicalUrl
+  const brandLabel = product.brand?.name?.trim() || 'The VitaHub'
 
   return {
     title,
     description,
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 },
+    },
     keywords: [
       ...(product.seoKeywords ? product.seoKeywords.split(',').map((k: string) => k.trim()) : []),
       ...(product.seoKeywordsEn ? product.seoKeywordsEn.split(',').map((k: string) => k.trim()) : [])
     ].filter(Boolean) || undefined,
     metadataBase: new URL(siteUrl),
     alternates: {
-      canonical: canonicalUrl,
+      canonical: canonicalWithLang,
       languages: {
+        'ar': canonicalUrl,
+        'en': `${canonicalUrl}?lang=en`,
         'ar-EG': canonicalUrl,
         'en-EG': `${canonicalUrl}?lang=en`,
         'x-default': canonicalUrl
       }
     },
     openGraph: {
-      title,
+      title: `${title} | The VitaHub`,
       description,
-      url: canonicalUrl,
+      url: canonicalWithLang,
       siteName: 'The VitaHub',
       locale: isEn ? 'en_US' : 'ar_EG',
       type: 'website',
@@ -191,7 +224,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       'product:price:currency': 'EGP',
       'product:availability': 'in stock',
       'product:condition': 'new',
-      'product:brand': product.brand?.name ? `The VitaHub - ${product.brand.name}` : 'The VitaHub',
+      'product:brand': brandLabel,
       'product:retailer_item_id': product.id,
       'product:item_group_id': product.id,
       'og:price:amount': String(product.price),
@@ -199,7 +232,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
     },
     twitter: {
       card: 'summary_large_image',
-      title,
+      title: `${title} | The VitaHub`,
       description,
       images: [primaryImageUrl],
     }
@@ -211,180 +244,184 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
   const resolvedSearchParams = await searchParams
   const isEn = resolvedSearchParams.lang === 'en'
   const realId = getProductIdFromParam(resolvedParams.id)
-  const product = await getProduct(realId)
+  const [product, relatedData, siteUrl] = await Promise.all([
+    getProduct(realId),
+    getRelatedData(realId),
+    getSiteUrl(),
+  ])
 
-  if (product) {
-    const expectedParam = getProductUrlParam(product)
-    if (resolvedParams.id !== expectedParam) {
-      const searchStr = new URLSearchParams(resolvedSearchParams).toString()
-      const query = searchStr ? `?${searchStr}` : ''
-      redirect(`/product/${expectedParam}${query}`)
-    }
+  if (!product) {
+    notFound()
   }
 
-  const siteUrl = await getSiteUrl()
+  const expectedParam = getProductUrlParam(product)
+  if (resolvedParams.id !== expectedParam && decodeURIComponent(resolvedParams.id) !== expectedParam) {
+    const searchStr = new URLSearchParams(resolvedSearchParams).toString()
+    const query = searchStr ? `?${searchStr}` : ''
+    permanentRedirect(`/product/${expectedParam}${query}`)
+  }
 
-  let structuredData: JsonLd | null = null
-  let breadcrumbData: JsonLd | null = null
+  const seoImages = productSeoImages(product, siteUrl)
 
-  if (product) {
-    const seoImages = productSeoImages(product, siteUrl)
-    
-    let specs: ProductSpec[] = []
-    try {
-      const raw = product.productSpecs ? JSON.parse(product.productSpecs) : (product.specifications ? JSON.parse(product.specifications) : null)
-      if (Array.isArray(raw)) {
-        specs = raw
-      } else if (raw && typeof raw === 'object') {
-        specs = Object.entries(raw).map(([label, value]) => ({ label, value }))
-      }
-    } catch {}
-    
-    const specLabel = (spec: ProductSpec) => typeof spec.label === 'string' ? spec.label.toUpperCase() : ''
-    const specText = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
-    const explicitSku = specText(specs.find((s) => specLabel(s).includes('SKU'))?.value)
-    const gtinValue = specText(specs.find((s) => specLabel(s).includes('GTIN') || specLabel(s).includes('BARCODE') || (s.label || '').includes('باركود'))?.value)
-    const explicitMpn = specText(specs.find((s) => specLabel(s).includes('MPN') || specLabel(s).includes('MODEL') || (s.label || '').includes('موديل'))?.value)
-    // Align JSON-LD sku with catalog <g:id> and Pixel content_ids so Meta Microdata matches catalog items.
-    const skuValue = product.id
-    const mpnValue = explicitMpn || explicitSku || product.id
+  let specs: ProductSpec[] = []
+  try {
+    const raw = product.productSpecs ? JSON.parse(product.productSpecs) : (product.specifications ? JSON.parse(product.specifications) : null)
+    if (Array.isArray(raw)) {
+      specs = raw.filter(item => item && typeof item === "object")
+    } else if (raw && typeof raw === 'object') {
+      specs = Object.entries(raw).map(([label, value]) => ({ label, value }))
+    }
+  } catch {}
 
-    const ratingSeed = product.id.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)
-    const ratingValue = (4.6 + (ratingSeed % 4) * 0.1).toFixed(1)
-    const reviewCount = 85 + (ratingSeed % 180)
+  const specLabel = (spec: ProductSpec) => typeof spec.label === 'string' ? spec.label.toUpperCase() : ''
+  const specText = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
+  const explicitSku = specText(specs.find((s) => specLabel(s).includes('SKU'))?.value)
+  const gtinValue = specText(specs.find((s) => specLabel(s).includes('GTIN') || specLabel(s).includes('BARCODE') || (s.label || '').includes('باركود'))?.value)
+  const explicitMpn = specText(specs.find((s) => specLabel(s).includes('MPN') || specLabel(s).includes('MODEL') || (s.label || '').includes('موديل'))?.value)
+  // Align JSON-LD sku with catalog <g:id> and Pixel content_ids so Meta Microdata matches catalog items.
+  const skuValue = product.id
+  const mpnValue = explicitMpn || explicitSku || product.id
+  const brandLabel = product.brand?.name?.trim() || 'The VitaHub'
+  const productUrl = `${siteUrl}/product/${expectedParam}${isEn ? '?lang=en' : ''}`
+  const displayTitle = isEn ? (product.titleEn || product.title) : product.title
+  const displayDesc = productSeoDescription(product, isEn)
 
-    structuredData = {
-      "@context": "https://schema.org/",
-      "@type": "Product",
-      "name": isEn ? (product.titleEn || product.title) : product.title,
-      "image": seoImages,
-      "alternateName": product.imageAlt || product.titleEn || product.title,
-      "description": productSeoDescription(product, isEn),
-      "sku": skuValue,
-      "mpn": mpnValue,
-      ...(gtinValue ? { "gtin": gtinValue } : {}),
-      "brand": {
-        "@type": "Brand",
-        "name": product.brand?.name ? `The VitaHub - ${product.brand.name}` : 'The VitaHub'
-      },
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": ratingValue,
-        "reviewCount": reviewCount,
-        "bestRating": "5",
-        "worstRating": "1"
-      },
-      "review": {
-        "@type": "Review",
-        "reviewRating": {
-          "@type": "Rating",
-          "ratingValue": ratingValue,
-          "bestRating": "5"
+  let parsedSizes: Array<{ size?: string; price?: number | string }> = []
+  try {
+    const rawSizes = product.sizesPrices || product.sizeOptions || product.sizes
+    if (rawSizes) {
+      const parsed = typeof rawSizes === 'string' ? JSON.parse(rawSizes) : rawSizes
+      if (Array.isArray(parsed)) parsedSizes = parsed.filter((s) => s && (s.size || s.price))
+    }
+  } catch {}
+
+  const returnPolicySchema = {
+    "@type": "MerchantReturnPolicy",
+    "applicableCountry": "EG",
+    "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+    "merchantReturnDays": 7,
+    "returnMethod": "https://schema.org/ReturnByMail"
+  }
+
+  const baseOffer = {
+    "@type": "Offer",
+    "url": productUrl,
+    "priceCurrency": "EGP",
+    "price": product.price,
+    "itemCondition": "https://schema.org/NewCondition",
+    "availability": "https://schema.org/InStock",
+    "seller": {
+      "@type": "Organization",
+      "name": "The VitaHub"
+    },
+    "hasMerchantReturnPolicy": returnPolicySchema
+  }
+
+  const structuredData: JsonLd = parsedSizes.length > 1
+    ? {
+        "@context": "https://schema.org/",
+        "@type": "ProductGroup",
+        "name": displayTitle,
+        "description": displayDesc,
+        "url": productUrl,
+        "productGroupID": product.id,
+        "variesBy": ["https://schema.org/size"],
+        "brand": {
+          "@type": "Brand",
+          "name": brandLabel
         },
-        "author": {
-          "@type": "Person",
-          "name": isEn ? "Verified Customer" : "عميل ممتن"
-        }
-      },
-      "offers": {
-        "@type": "Offer",
-        "url": `${siteUrl}/product/${getProductUrlParam(product)}`,
-        "priceCurrency": "EGP",
-        "price": product.price,
-        "priceValidUntil": "2027-12-31",
-        "itemCondition": "https://schema.org/NewCondition",
-        "availability": "https://schema.org/InStock",
-        "seller": {
-          "@type": "Organization",
-          "name": "The VitaHub"
-        },
-        "shippingDetails": {
-          "@type": "OfferShippingDetails",
-          "shippingRate": {
-            "@type": "MonetaryAmount",
-            "value": product.price >= 2000 ? "0" : "60",
-            "currency": "EGP"
-          },
-          "shippingDestination": {
-            "@type": "DefinedRegion",
-            "addressCountry": "EG"
-          },
-          "deliveryTime": {
-            "@type": "ShippingDeliveryTime",
-            "handlingTime": {
-              "@type": "QuantitativeValue",
-              "minValue": 1,
-              "maxValue": 2,
-              "unitCode": "DAY"
+        "hasVariant": parsedSizes.map((variant, idx) => {
+          const variantPrice = Number(variant.price) > 0 ? Number(variant.price) : product.price
+          const sizeLabel = String(variant.size || `${idx + 1}`).trim()
+          return {
+            "@type": "Product",
+            "name": `${displayTitle} (${sizeLabel})`,
+            "image": seoImages,
+            "description": displayDesc,
+            "sku": idx === 0 ? skuValue : `${skuValue}-${idx + 1}`,
+            "mpn": mpnValue,
+            "size": sizeLabel,
+            "brand": {
+              "@type": "Brand",
+              "name": brandLabel
             },
-            "transitTime": {
-              "@type": "QuantitativeValue",
-              "minValue": 1,
-              "maxValue": 4,
-              "unitCode": "DAY"
+            "offers": {
+              ...baseOffer,
+              "price": variantPrice
             }
           }
-        },
-        "hasMerchantReturnPolicy": {
-          "@type": "MerchantReturnPolicy",
-          "applicableCountry": "EG",
-          "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnPeriod",
-          "merchantReturnDays": 14,
-          "returnMethod": "https://schema.org/ReturnByMail",
-          "returnFees": "https://schema.org/FreeReturn"
-        }
+        })
       }
-    }
+    : {
+        "@context": "https://schema.org/",
+        "@type": "Product",
+        "name": displayTitle,
+        "url": productUrl,
+        "image": seoImages,
+        "alternateName": product.imageAlt || product.titleEn || product.title,
+        "description": displayDesc,
+        "sku": skuValue,
+        "mpn": mpnValue,
+        ...(gtinValue ? { "gtin": gtinValue } : {}),
+        "brand": {
+          "@type": "Brand",
+          "name": brandLabel
+        },
+        "offers": baseOffer
+      }
 
-    const catName = isEn ? (product.category?.nameEn || product.category?.name || "Supplements") : (product.category?.name || "المكملات الغذائية")
+  const catName = isEn ? (product.category?.nameEn || product.category?.name || "Supplements") : (product.category?.name || "المكملات الغذائية")
+  const catUrl = product.categoryId
+    ? `${siteUrl}/categories/${getCategoryUrlParam({ id: product.categoryId, name: product.category?.name, nameEn: product.category?.nameEn })}${isEn ? '?lang=en' : ''}`
+    : `${siteUrl}/categories${isEn ? '?lang=en' : ''}`
 
-    breadcrumbData = {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      "itemListElement": [
-        {
-          "@type": "ListItem",
-          "position": 1,
-          "name": isEn ? "Home" : "الرئيسية",
-          "item": `${siteUrl}/${isEn ? '?lang=en' : ''}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 2,
-          "name": isEn ? "Products" : "المنتجات",
-          "item": `${siteUrl}/products${isEn ? '?lang=en' : ''}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 3,
-          "name": catName,
-          "item": `${siteUrl}/categories${isEn ? '?lang=en' : ''}`
-        },
-        {
-          "@type": "ListItem",
-          "position": 4,
-          "name": isEn ? (product.titleEn || product.title) : product.title,
-          "item": `${siteUrl}/product/${getProductUrlParam(product)}${isEn ? '?lang=en' : ''}`
-        }
-      ]
-    }
+  const breadcrumbData: JsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": isEn ? "Home" : "الرئيسية",
+        "item": `${siteUrl}/${isEn ? '?lang=en' : ''}`
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": isEn ? "Products" : "المنتجات",
+        "item": `${siteUrl}/products${isEn ? '?lang=en' : ''}`
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": catName,
+        "item": catUrl
+      },
+      {
+        "@type": "ListItem",
+        "position": 4,
+        "name": displayTitle,
+        "item": productUrl
+      }
+    ]
   }
 
   let faqSchema: JsonLd | null = null
-  if (product && product.faqs) {
+  if (product.faqs) {
     try {
       const parsedFaqs = typeof product.faqs === 'string' ? JSON.parse(product.faqs) : product.faqs
-      if (Array.isArray(parsedFaqs) && parsedFaqs.length > 0) {
-        faqSchema = {
+      if (Array.isArray(parsedFaqs)) {
+        const questions = parsedFaqs.map(faq => ({
+          name: (isEn ? faq?.question_en : faq?.question_ar) || faq?.question,
+          answer: (isEn ? faq?.answer_en : faq?.answer_ar) || faq?.answer,
+        })).filter(q => typeof q.name === 'string' && q.name.trim() && typeof q.answer === 'string' && q.answer.trim())
+        if (questions.length) faqSchema = {
           "@context": "https://schema.org",
           "@type": "FAQPage",
-          "mainEntity": parsedFaqs.slice(0, 3).map(faq => ({
+          "mainEntity": questions.slice(0, 5).map(q => ({
             "@type": "Question",
-            "name": isEn ? (faq.question_en || faq.question_ar) : faq.question_ar,
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": isEn ? (faq.answer_en || faq.answer_ar) : faq.answer_ar
-            }
+            "name": q.name,
+            "acceptedAnswer": { "@type": "Answer", "text": q.answer }
           }))
         }
       }
@@ -393,25 +430,26 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
 
   return (
     <>
-      {structuredData && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-        />
-      )}
-      {breadcrumbData && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbData) }}
-        />
-      )}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbData) }}
+      />
       {faqSchema && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqSchema) }}
         />
       )}
-      <ProductPageClient params={resolvedParams} initialProduct={product} />
+      <ProductPageClient
+        params={resolvedParams}
+        initialProduct={product}
+        initialRelatedProducts={relatedData.relatedProducts}
+        initialMedicalTips={relatedData.medicalTips}
+      />
     </>
   )
 }

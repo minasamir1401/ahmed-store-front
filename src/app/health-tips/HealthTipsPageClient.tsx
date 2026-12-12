@@ -5,7 +5,7 @@ import Header from '@/components/Header'
 import Footer from '@/components/Footer'
 import Image from 'next/image'
 import { Calendar, Clock, ChevronLeft } from 'lucide-react'
-import Link from 'next/link'
+import Link from '@/components/LocalizedLink'
 import { useLanguage } from '@/context/LanguageContext'
 
 interface HealthTipsPageClientProps {
@@ -18,7 +18,7 @@ export default function HealthTipsPageClient({ initialTips = [] }: HealthTipsPag
     return initialTips.map((tip: any) => ({
       id: tip.id,
       title: language === 'en' ? (tip.titleEn || tip.title) : tip.title,
-      image: tip.image || 'https://placehold.co/800x400/e8f0ed/2e7d5e?text=Health+Tip',
+      image: tip.image || '/logo-header.jpg',
       category: language === 'ar' ? 'نصيحة طبية' : 'Health Tip',
       readTime: language === 'ar' ? '3 دقائق' : '3 mins',
       date: new Date(tip.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
@@ -46,7 +46,7 @@ export default function HealthTipsPageClient({ initialTips = [] }: HealthTipsPag
         const formatted = data.map((tip: any) => ({
           id: tip.id,
           title: language === 'en' ? (tip.titleEn || tip.title) : tip.title,
-          image: tip.image || 'https://placehold.co/800x400/e8f0ed/2e7d5e?text=Health+Tip',
+          image: tip.image || '/logo-header.jpg',
           category: language === 'ar' ? 'نصيحة طبية' : 'Health Tip',
           readTime: language === 'ar' ? '3 دقائق' : '3 mins',
           date: new Date(tip.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
@@ -71,7 +71,7 @@ export default function HealthTipsPageClient({ initialTips = [] }: HealthTipsPag
       const formatted = initialTips.map((tip: any) => ({
         id: tip.id,
         title: language === 'en' ? (tip.titleEn || tip.title) : tip.title,
-        image: tip.image || 'https://placehold.co/800x400/e8f0ed/2e7d5e?text=Health+Tip',
+        image: tip.image || '/logo-header.jpg',
         category: language === 'ar' ? 'نصيحة طبية' : 'Health Tip',
         readTime: language === 'ar' ? '3 دقائق' : '3 mins',
         date: new Date(tip.createdAt).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
@@ -137,9 +137,9 @@ export default function HealthTipsPageClient({ initialTips = [] }: HealthTipsPag
                             <span className="flex items-center gap-1"><Clock size={12} /> {post.readTime}</span>
                             <span className="flex items-center gap-1"><Calendar size={12} /> {post.date}</span>
                           </div>
-                          <h3 className="text-lg font-black text-gray-800 mb-3 group-hover:text-primary transition-colors leading-tight">
+                          <h2 className="text-lg font-black text-gray-800 mb-3 group-hover:text-primary transition-colors leading-tight">
                             {translate(post.title)}
-                          </h3>
+                          </h2>
                           <p className="text-sm text-gray-500 line-clamp-2 mb-6">
                             {translate(post.excerpt)}
                           </p>
@@ -158,9 +158,9 @@ export default function HealthTipsPageClient({ initialTips = [] }: HealthTipsPag
               <aside className="lg:col-span-4 space-y-8">
                 {/* Search */}
                 <div className="bg-white p-6 rounded-3xl border border-[#e8f0ed]">
-                  <h4 className={`text-sm font-black text-gray-800 mb-4 border-primary ${isRtl ? 'border-r-4 pr-3 text-right' : 'border-l-4 pl-3 text-left'}`}>
+                  <h2 className={`text-sm font-black text-gray-800 mb-4 border-primary ${isRtl ? 'border-r-4 pr-3 text-right' : 'border-l-4 pl-3 text-left'}`}>
                     {language === 'ar' ? 'ابحث في المدونة' : 'Search the Blog'}
-                  </h4>
+                  </h2>
                   <div className="relative">
                     <input 
                       type="text" 
@@ -174,20 +174,24 @@ export default function HealthTipsPageClient({ initialTips = [] }: HealthTipsPag
 
                 {/* Popular Posts */}
                 <div className="bg-white p-6 rounded-3xl border border-[#e8f0ed]">
-                  <h4 className={`text-sm font-black text-gray-800 mb-6 border-primary ${isRtl ? 'border-r-4 pr-3 text-right' : 'border-l-4 pl-3 text-left'}`}>
+                  <h2 className={`text-sm font-black text-gray-800 mb-6 border-primary ${isRtl ? 'border-r-4 pr-3 text-right' : 'border-l-4 pl-3 text-left'}`}>
                     {language === 'ar' ? 'المقالات الشائعة' : 'Popular Articles'}
-                  </h4>
+                  </h2>
                   <div className="space-y-6">
-                    {posts.slice(0, 3).map((post, i) => (
-                      <div key={i} className={`flex gap-4 group cursor-pointer ${isRtl ? 'flex-row' : 'flex-row-reverse'}`}>
+                    {posts.slice(0, 3).map((post) => (
+                      <Link
+                        key={post.id}
+                        href={`/health-tips/${post.id}`}
+                        className={`flex gap-4 group ${isRtl ? 'flex-row' : 'flex-row-reverse'}`}
+                      >
                         <div className="w-20 h-20 rounded-2xl overflow-hidden flex-shrink-0 relative">
                           <Image src={post.image} fill className="object-cover group-hover:scale-110 transition-transform" sizes="80px" alt={translate(post.title)} />
                         </div>
                         <div className={`flex-1 min-w-0 ${isRtl ? 'text-right' : 'text-left'}`}>
-                          <h5 className="text-xs font-black text-gray-800 group-hover:text-primary transition-colors line-clamp-2">{translate(post.title)}</h5>
+                          <h3 className="text-xs font-black text-gray-800 group-hover:text-primary transition-colors line-clamp-2">{translate(post.title)}</h3>
                           <span className="text-[10px] text-gray-400 font-bold mt-2 block">{post.date}</span>
                         </div>
-                      </div>
+                      </Link>
                     ))}
                   </div>
                 </div>

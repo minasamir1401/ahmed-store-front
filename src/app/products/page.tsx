@@ -1,16 +1,33 @@
+import { notFound } from 'next/navigation'
+import { catalogApi } from '@/lib/catalog-index'
 import React from 'react'
 import type { Metadata } from 'next'
 import ProductsPageClient from './ProductsPageClient'
-import { getServerSiteUrl } from '@/lib/seo'
+import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { publicPageMetadata } from '@/lib/site-metadata'
+import { getProductUrlParam } from '@/lib/slug'
+import { absoluteProductImageUrl } from '@/lib/product-images'
 
 interface PageParams {
-  searchParams: Promise<{ lang?: string; q?: string; search?: string; category?: string; page?: string }>
+  searchParams: Promise<{
+    lang?: string
+    q?: string
+    search?: string
+    category?: string
+    page?: string
+    sortBy?: string
+    sort?: string
+    minPrice?: string
+    maxPrice?: string
+    brandId?: string
+    brand?: string
+  }>
 }
 
 const PRODUCTS_LIMIT = 24
 
 async function getInitialProductsData(params: { page: number; category: string; search: string }) {
-  const baseUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL
+  const baseUrl = catalogApi()
   if (!baseUrl) {
     return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
   }
@@ -51,77 +68,97 @@ export async function generateMetadata({ searchParams }: PageParams): Promise<Me
   const resolvedSearchParams = await searchParams
   const isEn = resolvedSearchParams.lang === 'en'
   const siteUrl = await getServerSiteUrl()
+  const rawPage = parseInt(resolvedSearchParams.page || '1', 10)
+  const page = Number.isFinite(rawPage) && rawPage > 1 ? rawPage : 1
 
-  const title = isEn
-    ? "All Supplements & Vitamins Shop | The VitaHub Egypt"
-    : "كل المكملات الغذائية والفيتامينات | متجر The VitaHub"
+  const hasFacetedParams = Boolean(
+    resolvedSearchParams.q ||
+    resolvedSearchParams.search ||
+    resolvedSearchParams.category ||
+    resolvedSearchParams.brandId ||
+    resolvedSearchParams.brand ||
+    resolvedSearchParams.sort ||
+    (resolvedSearchParams.sortBy && resolvedSearchParams.sortBy !== 'default') ||
+    resolvedSearchParams.minPrice ||
+    resolvedSearchParams.maxPrice
+  )
+
+  const baseTitle = isEn
+    ? "All Supplements & Vitamins Shop"
+    : "كل المكملات الغذائية والفيتامينات"
+  const title = page > 1 ? `${baseTitle} - ${isEn ? `Page ${page}` : `صفحة ${page}`}` : baseTitle
 
   const description = isEn
     ? "Browse our full collection of 100% original imported health supplements, vitamins, proteins, and weight loss products in Egypt."
     : "تصفح تشكيلة متكاملة من المكملات الغذائية الأصلية 100% في مصر. بروتينات جيم، فيتامينات ومعادن، وحوارق دهون مستوردة بأفضل الأسعار مع توصيل سريع."
 
-  return {
+  const path = !hasFacetedParams && page > 1 ? '/products?page=' + page : '/products'
+
+  return publicPageMetadata({
     title,
     description,
-    metadataBase: new URL(siteUrl),
-    alternates: {
-      canonical: `${siteUrl}/products`,
-      languages: {
-        'ar': `${siteUrl}/products`,
-        'en': `${siteUrl}/products?lang=en`,
-        'ar-EG': `${siteUrl}/products`,
-        'en-EG': `${siteUrl}/products?lang=en`,
-        'x-default': `${siteUrl}/products`,
-      }
-    },
-    openGraph: {
-      title,
-      description,
-      url: `${siteUrl}/products`,
-      siteName: 'The VitaHub',
-      locale: isEn ? 'en_US' : 'ar_EG',
-      type: 'website',
-      images: [
-        {
-          url: `${siteUrl}/logo-header.jpg`,
-          width: 800,
-          height: 600,
-          alt: 'The VitaHub Products Shop',
-        }
-      ]
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title,
-      description,
-      images: [`${siteUrl}/logo-header.jpg`],
-    }
-  }
+    path,
+    isEn,
+    siteUrl,
+    noindex: hasFacetedParams,
+  })
 }
 
 export default async function ProductsPage({ searchParams }: PageParams) {
   const resolved = await searchParams
+  const isEn = resolved.lang === 'en'
   const rawPage = parseInt(resolved.page || '1', 10)
   const initialPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1
   const initialCategory = (resolved.category || '').trim()
   const initialSearch = (resolved.search || resolved.q || '').trim()
 
-  const initial = await getInitialProductsData({
-    page: initialPage,
-    category: initialCategory,
-    search: initialSearch,
-  })
+  const [initial, siteUrl] = await Promise.all([
+    getInitialProductsData({
+      page: initialPage,
+      category: initialCategory,
+      search: initialSearch,
+    }),
+    getServerSiteUrl()
+  ])
+
+  if (initial.loaded && initialPage > 1 && !initial.items.length && !initialSearch && !initialCategory) notFound()
+  const url = siteUrl + '/products' + (initialPage > 1 ? '?page=' + initialPage : '') +
+    (isEn ? (initialPage > 1 ? '&lang=en' : '?lang=en') : '')
+  const collectionSchema = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${url}#webpage`,
+    "name": isEn ? "All Supplements & Vitamins Shop" : "جميع المكملات الغذائية والفيتامينات | The VitaHub",
+    "url": url,
+    "mainEntity": {
+      "@type": "ItemList",
+      "numberOfItems": initial.total,
+      "itemListElement": initial.items.map((p: any, idx: number) => ({
+        "@type": "ListItem",
+        "position": (initialPage - 1) * PRODUCTS_LIMIT + idx + 1,
+        "name": isEn ? (p.titleEn || p.title) : p.title,
+        "url": `${siteUrl}/product/${getProductUrlParam(p)}${isEn ? '?lang=en' : ''}`,
+        "image": p.image ? absoluteProductImageUrl(p.image, siteUrl) : `${siteUrl}/logo-header.jpg`
+      }))
+    }
+  }
 
   return (
-    <ProductsPageClient
-      initialProducts={initial.items}
-      initialTotal={initial.total}
-      initialMaxPrice={initial.maxPrice}
-      initialCategories={initial.categories}
-      initialLoaded={initial.loaded}
-      initialPage={initialPage}
-      initialCategory={initialCategory}
-      initialSearch={initialSearch}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(collectionSchema) }}
+      />
+      <ProductsPageClient
+        initialProducts={initial.items}
+        initialTotal={initial.total}
+        initialMaxPrice={initial.maxPrice}
+        initialCategories={initial.categories}
+        initialLoaded={initial.loaded}
+        initialPage={initialPage}
+        initialCategory={initialCategory}
+        initialSearch={initialSearch}
+      />
+    </>
   )
 }

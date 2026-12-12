@@ -6,6 +6,8 @@ import {
   BACKEND_API,
   DEFAULT_CATEGORIES,
   DEFAULT_DOSAGE_CALCULATOR,
+  mergeAutofillSizes,
+  readProductSpecifications,
   parseAIJSON
 } from '../admin-dashboard-utils'
 import { parseImageList, serializeImageList } from '@/lib/product-images'
@@ -692,17 +694,20 @@ export function useAdminDashboard() {
         setSizesPricesList([])
       }
       try {
-        setProductSpecsObj(item.specifications ? (typeof item.specifications === 'string' ? JSON.parse(item.specifications) : item.specifications) : {})
+        setProductSpecsObj(readProductSpecifications(item.specifications))
       } catch {
         setProductSpecsObj({})
       }
       try {
-        setKeyInfoObj(item.keyInfo ? (typeof item.keyInfo === 'string' ? JSON.parse(item.keyInfo) : item.keyInfo) : {})
+        const info = item.keyInfo ? (typeof item.keyInfo === 'string' ? JSON.parse(item.keyInfo) : item.keyInfo) : {}
+        setKeyInfoObj(item.expiryDate ? { ...info, bestBefore: item.expiryDate, bestBefore_en: item.expiryDate } : info)
       } catch {
-        setKeyInfoObj({})
+        setKeyInfoObj(item.expiryDate ? { bestBefore: item.expiryDate, bestBefore_en: item.expiryDate } : {})
       }
       try {
-        setCertificationsObj(item.certifications ? (typeof item.certifications === 'string' ? JSON.parse(item.certifications) : item.certifications) : {})
+        const flags = item.certifications ? (typeof item.certifications === 'string' ? JSON.parse(item.certifications) : item.certifications) : {}
+        const { nonGMO, ...currentFlags } = flags || {}
+        setCertificationsObj({ ...currentFlags, ...(currentFlags.nonGmo === undefined && nonGMO === true ? { nonGmo: true } : {}) })
       } catch {
         setCertificationsObj({})
       }
@@ -722,9 +727,9 @@ export function useAdminDashboard() {
       setBrandSearch('')
       setSupplementFactsList([])
       setSizesPricesList([])
-      setProductSpecsObj({ authentic: true })
+      setProductSpecsObj({})
       setKeyInfoObj({})
-      setCertificationsObj({ glutenFree: true, nonGmo: true })
+      setCertificationsObj({})
       setDosageCalculatorObj(DEFAULT_DOSAGE_CALCULATOR)
       setFaqsList([])
       if (targetTab === 'products') {
@@ -732,7 +737,7 @@ export function useAdminDashboard() {
           title: '', desc: '', features: '', price: '', oldPrice: '',
           image: '', images: '', sizes: '', brandName: '', brandImage: '',
           discountType: '', discountValue: '',
-          categoryId: categories.length > 0 ? categories[0].id : '',
+          categoryId: '',
           sizesPrices: '', productSpecs: '', keyInfo: '', certifications: '',
           overview: '', warnings: '', disclaimer: '', directions: '', ingredients: '', supplementFacts: '', dosageCalculator: '',
           titleEn: '', descEn: '', featuresEn: '', usageEn: '', ingredientsEn: '', warningsEn: '', disclaimerEn: '', seoKeywordsEn: '', seoDescEn: ''
@@ -887,324 +892,196 @@ export function useAdminDashboard() {
     }
   }
 
-  const handleAIFill = async (providerOverride?: AIProvider) => {
-    if (!formData.title) {
-      await showAlert('يرجى إدخال اسم المنتج أولاً في حقل "اسم المنتج"!', 'حقل مطلوب')
+  const handleAIFill = async () => {
+    if (!formData.title && !formData.titleEn) {
+      await showAlert('يرجى إدخال اسم المنتج بالعربية أو الإنجليزية أولاً!', 'حقل مطلوب')
       return
     }
     setIsAILoading(true)
-    const activeProvider = providerOverride || aiProvider
-    const providerNames: Record<AIProvider, string> = { openrouter: 'OpenRouter', apifree: 'APIFreeLLM' }
-    addLog(`جاري جلب تفاصيل ${formData.title.substring(0, 15)} باستخدام ${providerNames[activeProvider]}...`)
+    const requestId = itemRequestRef.current
+    const searchLabel = (formData.title || formData.titleEn || '').substring(0, 25)
+    addLog(`جاري البحث عن "${searchLabel}" في Google وقواعد المكملات الرسمية (NIH / OpenFoodFacts / Wikipedia)...`)
     try {
-      const response = await fetchWithAdminAuth(`${BACKEND_API}/api/ai/generate`, {
+      const response = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/products/open-autofill`, {
         method: 'POST',
         body: JSON.stringify({
-          provider: activeProvider,
-          max_tokens: AI_MAX_TOKENS.productFill,
-          model: 'meta-llama/llama-3.3-70b-instruct:free',
-          response_format: { type: 'json_object' },
-          models: [
-            'meta-llama/llama-3.3-70b-instruct:free',
-            'qwen/qwen-2.5-72b-instruct:free',
-            'google/gemini-2.0-flash-exp:free'
-          ],
-          messages: [
-            {
-              role: 'system',
-              content: `أنت خبير محتوى منتجات وSEO للمتاجر الإلكترونية.
-سيتم إعطاؤك اسم منتج فقط.
-مهمتك هي كتابة معلومات عملية واحترافية تسويقية ومباشرة تساعد العميل على الشراء بدون كلام إنشائي.
-اكتب بلغة عربية واضحة ومباشرة.
-
-أرجع كائن JSON فقط بدون أي نص خارجه بالهيكل التالي:
-{
-  "title": "اسم المنتج الاحترافي المزدوج (عربي وإنجليزي معا)",
-  "titleEn": "اسم المنتج بالإنجليزية فقط",
-  "desc": "وصف مفيد وشامل للمنتج يوضح فوائده واستخداماته الرئيسية (بين 100 و150 كلمة) بالعربية.",
-  "descEn": "Detailed and comprehensive product description in English highlighting benefits and uses.",
-  "features": "قائمة المميزات والفوائد بالعربية، كل ميزة في سطر منفصل",
-  "featuresEn": "List of key features and benefits in English, one per line",
-  "brandImage": "",
-  "productSpecs": "{\"authentic\": true, \"sku\": \"\", \"shippingWeight\": \"\"}",
-  "keyInfo": "{\"servingSize\": \"جرعة يومية\", \"totalServings\": \"عدد الحصص\", \"bestBefore\": \"\", \"origin\": \"الولايات المتحدة الأمريكية\"}",
-  "certifications": "{\"glutenFree\": true, \"dairyFree\": false, \"soyFree\": true, \"treeNutFree\": true, \"nonGmo\": true, \"organic\": false}",
-  "warnings": "محاذير الاستخدام بالعربية",
-  "warningsEn": "Warnings and precautions in English",
-  "directions": "طريقة الاستخدام بالعربية",
-  "usageEn": "Directions and suggested use in English",
-  "ingredients": "المكونات الرئيسية بالعربية",
-  "ingredientsEn": "Key ingredients in English",
-  "disclaimer": "إخلاء مسؤولية قانوني بالعربية",
-  "disclaimerEn": "Legal disclaimer in English",
-  "supplementFacts": "[{\"name\": \"المكون 1\", \"name_en\": \"Ingredient 1\", \"amount\": \"500mg\", \"dv\": \"100%\"}]",
-  "seoKeywords": "قائمة مكثفة تتكون من 30 كلمة وعبارة مفتاحية مهمة مفصولة بفواصل عربية '،'.",
-  "seoKeywordsEn": "List of 30 relevant English SEO keywords separated by commas.",
-  "seoDesc": "وصف ميتا قصير ومقنع للبحث بالعربية (حوالي 150 حرفاً).",
-  "seoDescEn": "Short compelling meta description in English (about 150 characters).",
-  "faqs": "[{\"question_ar\": \"سؤال 1؟\", \"answer_ar\": \"إجابة 1\", \"question_en\": \"Question 1?\", \"answer_en\": \"Answer 1\"}]",
-  "dosageCalculator": "{\"enabled\": true, \"genderTarget\": \"both\", \"title\": \"حاسبة الجرعة الموصى بها\", \"icon\": \"Activity\", \"optionsLabel\": \"الهدف:\", \"rules\": []}"
-}`
-            },
-            { role: 'user', content: formData.title }
-          ]
-        })
+          productId: editingItem?.id || '',
+          title: formData.title || '',
+          titleEn: formData.titleEn || '',
+          brandId: formData.brandId || '',
+          brandName: formData.brandName || brandSearch || '',
+          categoryId: formData.categoryId || '',
+          barcode: productSpecsObj.upc || productSpecsObj.barcode || '',
+          price: formData.price,
+        }),
       })
 
       const data = await response.json()
+      if (requestId !== itemRequestRef.current) return
       if (!response.ok) {
-        throw new Error(data.error?.message || data.error || `AI request failed (${response.status})`)
+        throw new Error(data.error || `Request failed (${response.status})`)
       }
 
-      if (data.choices && data.choices[0] && data.choices[0].message) {
-        const parsed = parseAIJSON(data.choices[0].message.content)
-        setFormData((prev: any) => ({
-          ...prev,
-          title: parsed.title || prev.title,
-          titleEn: parsed.titleEn || prev.titleEn,
-          desc: parsed.desc || prev.desc,
-          descEn: parsed.descEn || prev.descEn,
-          features: parsed.features || prev.features,
-          featuresEn: parsed.featuresEn || prev.featuresEn,
-          brandImage: parsed.brandImage || prev.brandImage,
-          seoKeywords: parsed.seoKeywords || prev.seoKeywords,
-          seoKeywordsEn: parsed.seoKeywordsEn || prev.seoKeywordsEn,
-          seoDesc: parsed.seoDesc || prev.seoDesc,
-          seoDescEn: parsed.seoDescEn || prev.seoDescEn,
-          warnings: parsed.warnings || prev.warnings,
-          warningsEn: parsed.warningsEn || prev.warningsEn,
-          directions: parsed.directions || prev.directions,
-          usageEn: parsed.usageEn || parsed.directionsEn || prev.usageEn,
-          ingredients: parsed.ingredients || prev.ingredients,
-          ingredientsEn: parsed.ingredientsEn || prev.ingredientsEn,
-          disclaimer: parsed.disclaimer || prev.disclaimer,
-          disclaimerEn: parsed.disclaimerEn || prev.disclaimerEn
+      const f = data.fields || {}
+      const categoryNames: string[] = data.verification?.catalogCategoryNames || []
+      const suggestedCategory = categoryNames.map((name) => categories.find((category: any) =>
+        [category.name, category.nameEn].some((value) => value?.trim().toLowerCase() === name.toLowerCase())
+      )).find(Boolean)
+      const shouldSuggestCategory = !formData.categoryId || data.verification?.categoryConflict
+      setFormData((prev: any) => ({
+        ...prev,
+        title: f.title || prev.title,
+        titleEn: f.titleEn || prev.titleEn,
+        categoryId: shouldSuggestCategory && prev.categoryId === formData.categoryId && suggestedCategory ? suggestedCategory.id : prev.categoryId,
+        desc: f.desc || prev.desc,
+        descEn: f.descEn || prev.descEn,
+        features: f.features || prev.features,
+        featuresEn: f.featuresEn || prev.featuresEn,
+        seoTitle: f.seoTitle || prev.seoTitle,
+        seoTitleEn: f.seoTitleEn || prev.seoTitleEn,
+        seoKeywords: f.seoKeywords || prev.seoKeywords,
+        seoKeywordsEn: f.seoKeywordsEn || prev.seoKeywordsEn,
+        seoDesc: f.seoDesc || prev.seoDesc,
+        seoDescEn: f.seoDescEn || prev.seoDescEn,
+        warnings: f.warnings || prev.warnings,
+        warningsEn: f.warningsEn || prev.warningsEn,
+        directions: f.directions || prev.directions,
+        usageEn: f.usageEn || prev.usageEn,
+        ingredients: f.ingredients || prev.ingredients,
+        ingredientsEn: f.ingredientsEn || prev.ingredientsEn,
+        disclaimer: f.disclaimer || prev.disclaimer,
+        disclaimerEn: f.disclaimerEn || prev.disclaimerEn,
+        imageAlt: f.imageAlt || prev.imageAlt,
+      }))
+
+      if (Array.isArray(f.supplementFacts) && f.supplementFacts.length > 0) {
+        setSupplementFactsList(f.supplementFacts)
+      }
+      if (Array.isArray(f.sizeOptions) && f.sizeOptions.length > 0) {
+        setSizesPricesList(previous => mergeAutofillSizes(previous, f.sizeOptions))
+      }
+      if (f.productSpecs && typeof f.productSpecs === 'object') {
+        setProductSpecsObj((prev: any) => {
+          const specs = { ...(prev || {}), ...f.productSpecs }
+          for (const key of ['sku', 'shippingWeight', 'dimensions']) {
+            if (prev?.[key]) {
+              specs[key] = prev[key]
+              specs[key + '_en'] = prev[key + '_en']
+            }
+          }
+          return specs
+        })
+      }
+      if (f.keyInfo && typeof f.keyInfo === 'object') {
+        setKeyInfoObj((prev: any) => ({
+          ...(prev || {}), ...f.keyInfo,
+          ...(prev?.bestBefore ? { bestBefore: prev.bestBefore, bestBefore_en: prev.bestBefore_en || prev.bestBefore } : {}),
         }))
-
-        try {
-          const sf = parsed.supplementFacts ? (typeof parsed.supplementFacts === 'string' ? JSON.parse(parsed.supplementFacts) : parsed.supplementFacts) : []
-          if (Array.isArray(sf)) {
-            setSupplementFactsList(sf)
-          } else if (sf && Array.isArray(sf.rows)) {
-            setSupplementFactsList(sf.rows)
-          } else {
-            setSupplementFactsList([])
-          }
-        } catch {
-          setSupplementFactsList([])
-        }
-        try {
-          setProductSpecsObj(parsed.productSpecs ? (typeof parsed.productSpecs === 'string' ? JSON.parse(parsed.productSpecs) : parsed.productSpecs) : { authentic: true })
-        } catch {
-          setProductSpecsObj({ authentic: true })
-        }
-        try {
-          setKeyInfoObj(parsed.keyInfo ? (typeof parsed.keyInfo === 'string' ? JSON.parse(parsed.keyInfo) : parsed.keyInfo) : {})
-        } catch {
-          setKeyInfoObj({})
-        }
-        try {
-          setCertificationsObj(parsed.certifications ? (typeof parsed.certifications === 'string' ? JSON.parse(parsed.certifications) : parsed.certifications) : {})
-        } catch {
-          setCertificationsObj({})
-        }
-        try {
-          setDosageCalculatorObj(parsed.dosageCalculator ? (typeof parsed.dosageCalculator === 'string' ? JSON.parse(parsed.dosageCalculator) : parsed.dosageCalculator) : DEFAULT_DOSAGE_CALCULATOR)
-        } catch {
-          setDosageCalculatorObj(DEFAULT_DOSAGE_CALCULATOR)
-        }
-        try {
-          if (parsed.faqs) {
-            setFaqsList(typeof parsed.faqs === 'string' ? JSON.parse(parsed.faqs) : parsed.faqs)
-          }
-        } catch {
-          // keep existing if error
-        }
-
-        addLog('تم التوليد وتعبئة الحقول بنجاح!')
-      } else {
-        throw new Error(data.error?.message || 'Invalid Response')
       }
+      if (f.certifications && typeof f.certifications === 'object') {
+        setCertificationsObj((prev: any) => ({ ...(prev || {}), ...f.certifications }))
+      }
+      if (f.dosageCalculator && typeof f.dosageCalculator === 'object') {
+        setDosageCalculatorObj(f.dosageCalculator)
+      }
+      if (Array.isArray(f.faqs) && f.faqs.length > 0) {
+        setFaqsList(f.faqs)
+      }
+
+      const sourcesStr = data.sourcesUsed?.length ? data.sourcesUsed.join(' + ') : 'بيانات النموذج'
+      const matchedInfo = data.matchedLabel ? ` (مطابقة عبوة: ${data.matchedLabel.brand} - ${data.matchedLabel.fullName})` : ''
+      const noticeInfo = data.verification?.notice ? ` | تنبيه: ${data.verification.notice}` : ''
+      if (shouldSuggestCategory && suggestedCategory) addLog(`التصنيف المقترح في الكتالوج: ${suggestedCategory.name}`)
+      addLog(`تم إكمال البيانات من المصادر المفتوحة${matchedInfo}: ${sourcesStr}${noticeInfo}`)
+      const needsStockData = [
+        !keyInfoObj.bestBefore && !f.keyInfo?.bestBefore ? 'تاريخ صلاحية الدفعة' : '',
+        (formData.price == null || String(formData.price).trim() === '') &&
+          !sizesPricesList.some(option => option.price != null && String(option.price).trim() !== '') ? 'سعر المتجر' : '',
+      ].filter(Boolean)
+      if (needsStockData.length) addLog(`حقول تحتاج بيانات مخزون المتجر: ${needsStockData.join('، ')}`)
     } catch (err: any) {
+      if (requestId !== itemRequestRef.current) return
       console.error(err)
-      addLog(`فشل الذكاء الاصطناعي: ${err.message || 'يرجى المحاولة مرة أخرى'}`)
-      await showAlert(`فشل توليد تفاصيل المنتج: ${err.message || 'يرجى المحاولة مرة أخرى'}`, 'خطأ في الذكاء الاصطناعي')
+      addLog(`تعذر الإكمال من المصادر المفتوحة: ${err.message || 'يرجى المحاولة مرة أخرى'}`)
+      await showAlert(`تعذر إكمال تفاصيل المنتج: ${err.message || 'يرجى المحاولة مرة أخرى'}`, 'تعذر جلب البيانات')
     } finally {
       setIsAILoading(false)
     }
   }
 
-  const handleSEOAI = async (providerOverride?: AIProvider) => {
-    if (!formData.title) {
-      await showAlert('يرجى إدخال اسم المنتج أو توليد البيانات الأساسية أولاً!', 'حقل مطلوب')
+  const handleSEOAI = async () => {
+    if (!formData.title && !formData.titleEn) {
+      await showAlert('يرجى إدخال اسم المنتج بالعربية أو الإنجليزية أولاً!', 'حقل مطلوب')
       return
     }
     setIsSEOLoading(true)
-    const activeProvider = providerOverride || aiProvider
-    const providerNames: Record<AIProvider, string> = { openrouter: 'OpenRouter', apifree: 'APIFreeLLM' }
-
-    // Extract metadata dynamically to populate the prompt placeholders
-    const activeCategory = categories.find((c: any) => c.id === formData.categoryId)?.name || 'فيتامينات ومكملات غذائية';
-    const concentration = formData.title.match(/\d+\s*(mg|mcg|iu|g|ملجم|جم|وحدة)/i)?.[0] || 'غير محدد في الاسم';
-    const quantity = keyInfoObj.totalServings || (Array.isArray(sizesPricesList) ? sizesPricesList : []).map((s: any) => s.size).join(', ') || 'غير محدد';
-    const ingredients = formData.ingredients || (Array.isArray(supplementFactsList) ? supplementFactsList : []).map((s: any) => s.name).join(', ') || 'غير محدد';
-    const brand = formData.brandName || brandSearch || 'غير محدد';
-
+    const requestId = itemRequestRef.current
     try {
-      addLog(`جاري توليد الكلمات المفتاحية والـ Meta للمنتج باستخدام ${providerNames[activeProvider]}...`)
-
-      const response = await fetchWithAdminAuth(`${BACKEND_API}/api/ai/generate`, {
+      addLog('جاري استخراج الكلمات المفتاحية والـ Meta من بحث Google والمصادر المفتوحة...')
+      const response = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/products/open-autofill`, {
         method: 'POST',
         body: JSON.stringify({
-          provider: activeProvider,
-          max_tokens: 3000,
-          model: 'meta-llama/llama-3.3-70b-instruct:free',
-          response_format: { type: 'json_object' },
-          models: [
-            'meta-llama/llama-3.3-70b-instruct:free',
-            'qwen/qwen-2.5-72b-instruct:free',
-            'google/gemini-2.0-flash-exp:free'
-          ],
-          messages: [
-            {
-              role: 'system',
-              content: `أنت خبير SEO متخصص في المتاجر الإلكترونية التي تبيع الفيتامينات والمكملات الغذائية. أريد منك إنشاء قائمة شاملة من الكلمات المفتاحية (SEO Keywords) لمنتج مكمل غذائي.
-
-التعليمات:
-* أنشئ من 200 إلى 500 كلمة مفتاحية.
-* اكتب الكلمات المفتاحية بالعربية والإنجليزية معًا بداخل حقل "seoKeywords" بفاصلة عربية "،".
-* أضف جميع أشكال اسم المنتج والعلامة التجارية.
-* أضف الكلمات المفتاحية المتعلقة بالفوائد المحتملة للمنتج بطريقة متوافقة مع سياسات Google.
-* أضف الكلمات المفتاحية المتعلقة بالاستخدامات العامة والصحة والعافية.
-* أضف كلمات البحث التجارية مثل: شراء، سعر، أفضل، أصلي، مستورد.
-* أضف الكلمات المفتاحية الخاصة بالمكونات النشطة.
-* أضف الكلمات المفتاحية الخاصة بالفئة (فيتامينات، مكملات، أعشاب، بروبيوتيك، معادن، إلخ).
-* أضف الكلمات المفتاحية الخاصة بالجمهور المستهدف (رجال، نساء، أطفال، رياضيين، كبار السن).
-* أضف الكلمات المفتاحية الخاصة بالجودة مثل: Non GMO، Gluten Free، Vegan، Organic، Made in USA.
-* أضف الكلمات المفتاحية الخاصة بالدعم الصحي بصيغة "دعم" فقط، وتجنب الادعاءات الطبية أو العلاجية.
-* لا تكرر الكلمات المفتاحية نفسها.
-* افصل جميع الكلمات المفتاحية بفاصلة عربية "،".
-* اجعل الناتج جاهزًا للنسخ واللصق في SEO.
-
-بيانات المنتج لدمجها:
-- اسم المنتج: ${formData.title}
-- العلامة التجارية: ${brand}
-- التركيز: ${concentration}
-- الكمية: ${quantity}
-- المكونات الرئيسية: ${ingredients}
-- الفئة: ${activeCategory}
-
-يجب عليك إرجاع كائن JSON فقط بدون أي نصوص خارجية بالهيكل التالي بدقة:
-{
-  "title": "عنوان SEO الرئيسي الاحترافي المتوافق مع محركات البحث بالعربية",
-  "titleEn": "Professional English SEO Title",
-  "seoDesc": "وصف ميتا احترافي للبحث بالعربية مقنع وجذاب ويشجع على الشراء (بين 150 و 220 حرفاً) مع ذكر اسم المتجر The VitaHub بشكل طبيعي.",
-  "seoDescEn": "Meta description in English for Google search (150-220 characters) naturally mentioning the store name The VitaHub.",
-  "seoKeywords": "قائمة من 200 إلى 500 كلمة مفتاحية SEO بالعربية والإنجليزية معًا مفصولة بفاصلة عربية '،'.",
-  "faqs": [
-    {
-      "question_ar": "سؤال شائع 1 بالعربية؟",
-      "answer_ar": "إجابة احترافية 1 بالعربية.",
-      "question_en": "Question 1 in English?",
-      "answer_en": "Professional answer 1 in English."
-    },
-    {
-      "question_ar": "سؤال شائع 2 بالعربية؟",
-      "answer_ar": "إجابة احترافية 2 بالعربية.",
-      "question_en": "Question 2 in English?",
-      "answer_en": "Professional answer 2 in English."
-    },
-    {
-      "question_ar": "سؤال شائع 3 بالعربية؟",
-      "answer_ar": "إجابة احترافية 3 بالعربية.",
-      "question_en": "Question 3 in English?",
-      "answer_en": "Professional answer 3 in English."
-    },
-    {
-      "question_ar": "سؤال شائع 4 بالعربية؟",
-      "answer_ar": "إجابة احترافية 4 بالعربية.",
-      "question_en": "Question 4 in English?",
-      "answer_en": "Professional answer 4 in English."
-    },
-    {
-      "question_ar": "سؤال شائع 5 بالعربية؟",
-      "answer_ar": "إجابة احترافية 5 بالعربية.",
-      "question_en": "Question 5 in English?",
-      "answer_en": "Professional answer 5 in English."
-    }
-  ]
-}`
-            },
-            {
-              role: 'user',
-              content: `اسم المنتج:\n${formData.title}\n\nالوصف الحالي:\n${formData.desc || ''}`
-            }
-          ]
-        })
+          productId: editingItem?.id || '',
+          title: formData.title || '',
+          titleEn: formData.titleEn || '',
+          brandId: formData.brandId || '',
+          brandName: formData.brandName || brandSearch || '',
+          categoryId: formData.categoryId || '',
+          barcode: productSpecsObj.upc || productSpecsObj.barcode || '',
+          price: formData.price,
+        }),
       })
 
-      if (!response.ok) {
-        const text = await response.text()
-        throw new Error(`SEO generation failed: ${text}`)
-      }
       const data = await response.json()
-      if (data.choices && data.choices[0] && data.choices[0].message) {
-        const parsed = parseAIJSON(data.choices[0].message.content)
-
-        const addAboveExisting = (generated: string | undefined, current: string | undefined, separator: string) => {
-          const generatedText = generated?.trim()
-          const currentText = current?.trim()
-          if (!generatedText) return current || ''
-          if (!currentText) return generatedText
-          if (currentText.includes(generatedText) || generatedText.includes(currentText)) return currentText
-          return `${generatedText}${separator}${currentText}`
-        }
-
-        setFormData((prev: any) => ({
-          ...prev,
-          title: parsed.title || prev.title,
-          titleEn: parsed.titleEn || prev.titleEn,
-          seoDesc: addAboveExisting(parsed.seoDesc, prev.seoDesc, '\n'),
-          seoDescEn: addAboveExisting(parsed.seoDescEn, prev.seoDescEn, '\n'),
-          seoKeywords: addAboveExisting(parsed.seoKeywords, prev.seoKeywords, '، '),
-          seoKeywordsEn: addAboveExisting(parsed.seoKeywordsEn || parsed.seoKeywords, prev.seoKeywordsEn, ', ')
-        }))
-
-        if (parsed.faqs && Array.isArray(parsed.faqs)) {
-          setFaqsList(parsed.faqs)
-        }
-
-        addLog('تم توليد وتحديث بيانات الـ SEO والأسئلة الشائعة بنجاح!')
-      } else {
-        throw new Error('Invalid SEO response structure')
+      if (requestId !== itemRequestRef.current) return
+      if (!response.ok) {
+        throw new Error(data.error || `SEO generation failed (${response.status})`)
       }
+
+      const f = data.fields || {}
+      setFormData((prev: any) => ({
+        ...prev,
+        title: prev.title || f.title,
+        titleEn: prev.titleEn || f.titleEn,
+        seoTitle: f.seoTitle || prev.seoTitle,
+        seoTitleEn: f.seoTitleEn || prev.seoTitleEn,
+        seoDesc: f.seoDesc || prev.seoDesc,
+        seoDescEn: f.seoDescEn || prev.seoDescEn,
+        seoKeywords: f.seoKeywords || prev.seoKeywords,
+        seoKeywordsEn: f.seoKeywordsEn || prev.seoKeywordsEn,
+      }))
+
+      if (Array.isArray(f.faqs) && f.faqs.length > 0 && (!Array.isArray(faqsList) || faqsList.length === 0)) {
+        setFaqsList(f.faqs)
+      }
+
+      addLog(`تم توليد بيانات SEO (${data.sourcesUsed?.length ? data.sourcesUsed.join(' + ') : 'بيانات النموذج'})`)
     } catch (err: any) {
+      if (requestId !== itemRequestRef.current) return
       console.error(err)
-      addLog(`فشل توليد الـ SEO: ${err.message}`)
-      await showAlert(`فشل توليد الـ SEO: ${err.message}`, 'خطأ في توليد الـ SEO')
+      addLog(`فشل جلب بيانات SEO: ${err.message}`)
+      await showAlert(`فشل جلب بيانات SEO: ${err.message}`, 'خطأ في توليد الـ SEO')
     } finally {
       setIsSEOLoading(false)
     }
   }
 
-  const handleProductRowSEO = async (productId: string, providerOverride?: AIProvider) => {
+  const handleProductRowSEO = async (productId: string) => {
     setRowSeoLoading(productId)
-    const activeProvider = providerOverride || aiProvider
-    const providerNames: Record<AIProvider, string> = { openrouter: 'OpenRouter', apifree: 'APIFreeLLM' }
-    addLog(`جاري توليد الـ SEO للمنتج باستخدام ${providerNames[activeProvider]}...`)
+    addLog('جاري تحديث SEO للمنتج عبر بحث Google والمصادر المفتوحة...')
     try {
       const res = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/products/${productId}/generate-seo`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ provider: activeProvider })
+        body: JSON.stringify({})
       })
       const resData = await res.json()
       if (res.ok) {
-        await showAlert('تم توليد وتحديث بيانات الـ SEO للمنتج بنجاح!', 'تحديث ناجح')
-        addLog(`تم تحديث الـ SEO للمنتج بنجاح.`)
-        await fetchData() // Refresh product list data
+        await showAlert('تم تحديث بيانات SEO للمنتج عبر Google والمصادر المفتوحة بنجاح!', 'تحديث ناجح')
+        addLog('تم تحديث الـ SEO للمنتج عبر Google والمصادر المفتوحة بنجاح.')
+        await fetchData()
       } else {
         await showAlert(resData.error || 'فشل تحديث الـ SEO', 'خطأ')
       }
@@ -1255,7 +1132,7 @@ export function useAdminDashboard() {
 
   const translateKeyInfo = async () => {
     let translated = { ...keyInfoObj }
-    for (const key of ['servingSize', 'totalServings', 'origin', 'bestBefore']) {
+    for (const key of ['servingSize', 'dailyServingSize', 'totalServings', 'origin', 'bestBefore']) {
       translated = await translateObjectField(keyInfoObj, translated, key)
     }
     return translated
@@ -1777,9 +1654,11 @@ export function useAdminDashboard() {
       if (activeTab === 'products') {
         payload.brandId = finalBrandId
         payload.supplementFacts = Array.isArray(supplementFactsList) && supplementFactsList.length > 0 ? JSON.stringify(supplementFactsList) : ''
-        payload.sizeOptions = Array.isArray(sizesPricesList) && sizesPricesList.length > 0 ? JSON.stringify(sizesPricesList) : ''
+        const sizes = sizesPricesList.filter(option => String(option.size || '').trim())
+        payload.sizeOptions = sizes.length ? JSON.stringify(sizes) : ''
         payload.specifications = Object.keys(productSpecsObj).length > 0 ? JSON.stringify(productSpecsObj) : ''
         payload.keyInfo = Object.keys(keyInfoObj).length > 0 ? JSON.stringify(keyInfoObj) : ''
+        payload.expiryDate = String(keyInfoObj.bestBefore || '').trim()
         payload.certifications = Object.keys(certificationsObj).length > 0 ? JSON.stringify(certificationsObj) : ''
         payload.dosageCalculator = dosageCalculatorObj ? JSON.stringify(dosageCalculatorObj) : ''
         payload.faqs = Array.isArray(faqsList) && faqsList.length > 0 ? JSON.stringify(faqsList) : ''

@@ -209,11 +209,11 @@ export default function SmartDosageCalculator({ product, language }: { product: 
             {getLargeIconComponent(dbCalculator.icon)}
           </div>
           <div>
-            <h3 className="text-sm sm:text-base font-black text-slate-800">
+            <h2 className="text-sm sm:text-base font-black text-slate-800">
               {language === 'en' 
                 ? (dbCalculator.title_en || dbCalculator.title || 'Smart Dosage Calculator') 
                 : (dbCalculator.title_ar || dbCalculator.title || 'حاسبة الجرعة الذكية')}
-            </h3>
+            </h2>
             <p className="text-[10px] sm:text-xs font-bold text-slate-400">{language === 'ar' ? 'حاسبة تفاعلية مصممة خصيصاً لمساعدتك' : 'Interactive calculator designed to help you'}</p>
           </div>
         </div>
@@ -268,28 +268,39 @@ export default function SmartDosageCalculator({ product, language }: { product: 
         </div>
 
         {/* Dynamic Results Output Panel */}
-        <div className="bg-[#f0f7f4] rounded-2xl p-4 sm:p-6 border border-[#e8f0ed] space-y-4">
-          {dbRecommendedValue && (
-            <div>
-              <span className="text-[10px] font-black text-primary/70 uppercase tracking-widest block mb-1">{language === 'ar' ? 'الاحتياج اليومي المقترح لك:' : 'Suggested Daily Requirement:'}</span>
-              <p className="text-sm sm:text-base font-black text-slate-800 leading-snug">{dbRecommendedValue}</p>
-            </div>
-          )}
+        {(() => {
+          const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
+          const showCapsule = Boolean(dbCapsuleRecommendation && norm(dbCapsuleRecommendation) !== norm(dbRecommendedValue))
+          const showTip = Boolean(
+            dbHealthTip &&
+            norm(dbHealthTip) !== norm(dbRecommendedValue) &&
+            (!showCapsule || norm(dbHealthTip) !== norm(dbCapsuleRecommendation))
+          )
+          return (
+            <div className="bg-[#f0f7f4] rounded-2xl p-4 sm:p-6 border border-[#e8f0ed] space-y-4">
+              {dbRecommendedValue && (
+                <div>
+                  <span className="text-[10px] font-black text-primary/70 uppercase tracking-widest block mb-1">{language === 'ar' ? 'الاحتياج اليومي المقترح لك:' : 'Suggested Daily Requirement:'}</span>
+                  <p className="text-sm sm:text-base font-black text-slate-800 leading-snug">{dbRecommendedValue}</p>
+                </div>
+              )}
 
-          {dbCapsuleRecommendation && (
-            <div className="border-t border-[#e8f0ed] pt-3 flex items-start gap-2">
-              <CheckCircle2 size={16} className="text-primary mt-0.5 flex-shrink-0" />
-              <p className="text-[11px] sm:text-xs font-bold text-slate-600 leading-relaxed">{dbCapsuleRecommendation}</p>
-            </div>
-          )}
+              {showCapsule && (
+                <div className="border-t border-[#e8f0ed] pt-3 flex items-start gap-2">
+                  <CheckCircle2 size={16} className="text-primary mt-0.5 flex-shrink-0" />
+                  <p className="text-[11px] sm:text-xs font-bold text-slate-600 leading-relaxed">{dbCapsuleRecommendation}</p>
+                </div>
+              )}
 
-          {dbHealthTip && (
-            <div className="bg-white/60 rounded-xl p-3 border border-white flex items-start gap-2">
-              <Info size={16} className="text-primary mt-0.5 flex-shrink-0" />
-              <p className="text-[11px] sm:text-xs font-bold text-slate-500 leading-relaxed">{dbHealthTip}</p>
+              {showTip && (
+                <div className="bg-white/60 rounded-xl p-3 border border-white flex items-start gap-2">
+                  <Info size={16} className="text-primary mt-0.5 flex-shrink-0" />
+                  <p className="text-[11px] sm:text-xs font-bold text-slate-500 leading-relaxed">{dbHealthTip}</p>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          )
+        })()}
       </motion.div>
     );
   }
@@ -307,7 +318,7 @@ export default function SmartDosageCalculator({ product, language }: { product: 
           {isMagnesium ? <Activity size={20} /> : isVitaminD ? <Sun size={20} /> : isOmega3 ? <Activity size={20} /> : <Droplet size={20} />}
         </div>
         <div>
-          <h3 className="text-sm sm:text-base font-black text-slate-800">{calculatorTitle}</h3>
+          <h2 className="text-sm sm:text-base font-black text-slate-800">{calculatorTitle}</h2>
           <p className="text-[10px] sm:text-xs font-bold text-slate-400">{language === 'ar' ? 'حاسبة تفاعلية مصممة خصيصاً لمساعدتك' : 'Interactive calculator designed to help you'}</p>
         </div>
       </div>

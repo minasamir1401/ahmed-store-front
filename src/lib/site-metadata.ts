@@ -1,7 +1,10 @@
 import type { Metadata } from 'next'
 
 const siteName = 'The VitaHub'
-const defaultImage = '/favicon.ico'
+const defaultImage = '/logo-header.jpg'
+
+const normalizePageTitle = (rawTitle: string): string =>
+  rawTitle.replace(/\s*\|\s*The VitaHub(?:\s+Egypt)?\s*$/i, '').trim()
 
 type PublicPageMetadataInput = {
   title: string
@@ -11,6 +14,9 @@ type PublicPageMetadataInput = {
   image?: string
   isEn?: boolean
   siteUrl?: string
+  canonicalPath?: string
+  noindex?: boolean
+  includeHreflang?: boolean
 }
 
 export const publicPageMetadata = ({ 
@@ -20,41 +26,61 @@ export const publicPageMetadata = ({
   keywords, 
   image = defaultImage,
   isEn = false,
-  siteUrl = 'https://the-vitahub.com'
+  siteUrl = process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://the-vitahub.com',
+  canonicalPath,
+  noindex = false,
+  includeHreflang = true
 }: PublicPageMetadataInput): Metadata => {
-  const canonicalUrl = `${siteUrl.replace(/\/+$/, '')}${path}`
-  const imageUrl = image.startsWith('http') ? image : `${siteUrl.replace(/\/+$/, '')}${image.startsWith('/') ? '' : '/'}${image}`
+  const cleanSiteUrl = siteUrl.replace(/\/+$/, '')
+  const basePath = `${cleanSiteUrl}${path}`
+  const targetCanonical = canonicalPath
+    ? `${cleanSiteUrl}${canonicalPath.startsWith('/') ? '' : '/'}${canonicalPath}`
+    : (isEn ? `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en` : basePath)
+  const imageUrl = image.startsWith('http') ? image : `${cleanSiteUrl}${image.startsWith('/') ? '' : '/'}${image}`
+  const pageTitle = normalizePageTitle(title)
+  const socialTitle = `${pageTitle} | ${siteName}`
 
   return {
-    title,
+    title: pageTitle,
     description,
     keywords,
-    metadataBase: new URL(siteUrl),
+    metadataBase: new URL(cleanSiteUrl),
     alternates: {
-      canonical: canonicalUrl,
-      languages: {
-        'ar': canonicalUrl,
-        'en': `${canonicalUrl}?lang=en`,
-        'ar-EG': canonicalUrl,
-        'en-EG': `${canonicalUrl}?lang=en`,
-        'x-default': canonicalUrl
-      }
+      canonical: targetCanonical,
+      ...(includeHreflang && !noindex ? {
+        languages: {
+          'ar': basePath,
+          'en': `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en`,
+          'ar-EG': basePath,
+          'en-EG': `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en`,
+          'x-default': basePath
+        }
+      } : {})
     },
-    robots: {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-        'max-video-preview': -1,
-      },
-    },
+    robots: noindex
+      ? {
+          index: false,
+          follow: true,
+          googleBot: {
+            index: false,
+            follow: true,
+          },
+        }
+      : {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            'max-image-preview': 'large',
+            'max-snippet': -1,
+            'max-video-preview': -1,
+          },
+        },
     openGraph: {
-      title,
+      title: socialTitle,
       description,
-      url: canonicalUrl,
+      url: targetCanonical,
       siteName,
       locale: isEn ? 'en_US' : 'ar_EG',
       type: 'website',
@@ -63,13 +89,13 @@ export const publicPageMetadata = ({
           url: imageUrl,
           width: 800,
           height: 600,
-          alt: title,
+          alt: socialTitle,
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title,
+      title: socialTitle,
       description,
       images: [imageUrl],
     },
@@ -78,8 +104,9 @@ export const publicPageMetadata = ({
 
 export const privatePageMetadata = (title: string, path: string = ''): Metadata => {
   const siteUrl = 'https://the-vitahub.com'
+  const pageTitle = normalizePageTitle(title)
   return {
-    title,
+    title: pageTitle,
     metadataBase: new URL(siteUrl),
     ...(path ? { alternates: { canonical: `${siteUrl}${path}` } } : {}),
     robots: {

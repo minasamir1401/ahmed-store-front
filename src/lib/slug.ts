@@ -27,3 +27,13 @@ export function getProductUrlParam(product: { id: string; title?: string | null;
   const slug = getProductSlug(product)
   return slug ? `${slug}-${product.id}` : product.id
 }
+
+export function getCategoryUrlParam(category: { id: string; name?: string | null; nameEn?: string | null }): string {
+  const slug = slugify(category.nameEn || category.name || '')
+  return slug ? `${slug}-${category.id}` : category.id
+}
+
+export function getBrandUrlParam(brand: { id: string; name?: string | null; nameEn?: string | null }): string {
+  const slug = slugify(brand.nameEn || brand.name || '')
+  return slug ? `${slug}-${brand.id}` : brand.id
+}

@@ -4,7 +4,8 @@ import "./globals.css";
 import FloatingActions from "@/components/FloatingActions";
 import BottomNav from "@/components/BottomNav";
 import CookieConsent from "@/components/CookieConsent";
-import { getServerSiteUrl } from "@/lib/seo";
+import { headers } from "next/headers";
+import { serializeJsonLd } from "@/lib/seo";
 import { META_PIXEL_ID } from "@/lib/meta-pixel";
 
 const cairo = localFont({
@@ -22,8 +23,8 @@ const outfit = localFont({
 });
 
 // ─── Metadata ──────────────────────────────────────────────────────────────
-export async function generateMetadata(): Promise<Metadata> {
-  const siteUrl = await getServerSiteUrl();
+export function generateMetadata(): Metadata {
+  const siteUrl = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://the-vitahub.com').replace(/\/+$/, '');
 
   return {
     title: {
@@ -92,8 +93,8 @@ export const viewport: Viewport = {
 };
 
 // ─── JSON-LD Structured Data (Server-side — يُقرأ بواسطة محركات البحث) ──────
-async function JsonLdSchema() {
-  const siteUrl = await getServerSiteUrl();
+function JsonLdSchema() {
+  const siteUrl = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://the-vitahub.com').replace(/\/+$/, '');
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -119,15 +120,15 @@ async function JsonLdSchema() {
         ]
       },
       {
-        "@type": "Store",
+        "@type": "OnlineStore",
         "@id": `${siteUrl}/#organization`,
         "name": "The VitaHub Egypt",
         "alternateName": ["The VitaHub", "ذا فيتا هوب", "فيتا هوب"],
         "url": `${siteUrl}/`,
-        "logo": `${siteUrl}/favicon.ico`,
-        "image": `${siteUrl}/favicon.ico`,
+        "logo": `${siteUrl}/logo-header.jpg`,
+        "image": `${siteUrl}/logo-header.jpg`,
         "description": "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub.",
-        "telephone": "+201001234567",
+        "telephone": "+201201450111",
         "email": "the.vitaminshub@gmail.com",
         "priceRange": "$$",
         "areaServed": {
@@ -147,28 +148,18 @@ async function JsonLdSchema() {
         },
         "address": {
           "@type": "PostalAddress",
-          "streetAddress": "شبرا، القاهرة",
+          "streetAddress": "شارع مصطفى النحاس، مدينة نصر",
           "addressLocality": "القاهرة",
           "addressRegion": "القاهرة",
           "postalCode": "11511",
           "addressCountry": "EG"
-        },
-        "geo": {
-          "@type": "GeoCoordinates",
-          "latitude": 30.0444,
-          "longitude": 31.2357
         },
         "openingHoursSpecification": {
           "@type": "OpeningHoursSpecification",
           "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
           "opens": "00:00",
           "closes": "23:59"
-        },
-        "sameAs": [
-          "https://www.facebook.com/vitaminshub",
-          "https://www.instagram.com/vitaminshub",
-          "https://twitter.com/vitaminshub"
-        ]
+        }
       },
       {
         "@type": "SiteNavigationElement",
@@ -189,10 +180,7 @@ async function JsonLdSchema() {
   };
 
   // تعقيم آمن لمنع XSS في JSON-LD
-  const safeJson = JSON.stringify(jsonLd)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/&/g, '\\u0026');
+  const safeJson = serializeJsonLd(jsonLd);
 
   return (
     <script
@@ -210,7 +198,6 @@ import { ModalProvider } from "@/context/ModalContext";
 import { LanguageProvider } from "@/context/LanguageContext";
 import ConsoleManager from "@/components/ConsoleManager";
 import ScrollRestoration from "@/components/ScrollRestoration";
-import { headers } from 'next/headers'
 import TrackingPixels from "@/components/TrackingPixels";
 
 // ─── Root Layout ────────────────────────────────────────────────────────────
@@ -219,10 +206,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const requestHeaders = await headers();
-  const lang = requestHeaders.get('x-lang') || 'ar';
-  const dir = lang === 'en' ? 'ltr' : 'rtl';
-
+  const lang = (await headers()).get("x-lang") === "en" ? "en" : "ar";
   const fbPixelId = META_PIXEL_ID;
   const googleAnalyticsId = (process.env.NEXT_PUBLIC_GOOGLE_ANALYTICS_ID || process.env.GOOGLE_ANALYTICS_ID || '').trim();
   const tiktokPixelId = (process.env.NEXT_PUBLIC_TIKTOK_PIXEL_ID || process.env.TIKTOK_PIXEL_ID || '').trim();
@@ -231,7 +215,7 @@ export default async function RootLayout({
   return (
     <html
       lang={lang}
-      dir={dir}
+      dir={lang === "en" ? "ltr" : "rtl"}
       className={`h-full antialiased ${cairo.variable} ${outfit.variable}`}
     >
       <head>

@@ -1,8 +1,8 @@
 "use client"
 
 import React, { useEffect, useState } from 'react'
-import { Calendar, Clock, ChevronRight, Share2, Star, BookOpen, Heart, Leaf, ShoppingBag } from 'lucide-react'
-import Link from 'next/link'
+import { Calendar, Clock, ChevronRight, Share2, BookOpen, Heart, Leaf, ShoppingBag } from 'lucide-react'
+import Link from '@/components/LocalizedLink'
 import Image from 'next/image'
 import ShareButton from './ShareButton'
 import { useLanguage } from '@/context/LanguageContext'
@@ -108,6 +108,7 @@ function formatArticleContent(text: string, isRtl: boolean): React.ReactNode[] {
 export default function ArticleDetailClient({ post, params }: { post: any, params: any }) {
   const { t, language, dir, translate } = useLanguage()
   const [recommendedProducts, setRecommendedProducts] = useState<any[]>([])
+  const [liked, setLiked] = useState(false)
 
   const formattedPost = React.useMemo(() => {
     if (!post) return null
@@ -132,36 +133,31 @@ export default function ArticleDetailClient({ post, params }: { post: any, param
   }, [post, language])
 
   useEffect(() => {
-    if (post) document.title = `${translate(post.title)} | The VitaHub`
-    else       document.title = language === 'ar' ? 'المقال غير موجود | The VitaHub' : 'Article Not Found | The VitaHub'
-  }, [language, translate, post])
-
-  useEffect(() => {
     async function fetchRecommendations() {
       if (!post) return;
       try {
         const BACKEND_API = process.env.NEXT_PUBLIC_API_URL || ''
-        const res = await fetch(`${BACKEND_API}/api/products`)
+        const res = await fetch(`${BACKEND_API}/api/products?page=1&limit=24`)
         if (!res.ok) return
-        const allProducts = await res.json()
-        
-        // Simple scoring based on matching words
+        const payload = await res.json()
+        const allProducts = Array.isArray(payload) ? payload : (Array.isArray(payload?.items) ? payload.items : [])
+
+        // Deterministic keyword matching without fetching the full catalog.
         const articleText = (post.title + ' ' + post.content + ' ' + (post.titleEn||'') + ' ' + (post.contentEn||'')).toLowerCase()
-        
+
         const scored = allProducts.map((p: any) => {
           let score = 0
           const targetText = (p.title + ' ' + (p.titleEn||'') + ' ' + (p.seoKeywords||'') + ' ' + (p.seoKeywordsEn||'') + ' ' + (p.category?.name||'')).toLowerCase()
-          
+
           const targetWords = targetText.split(/[\s,،-]+/).filter(w => w.length > 3)
           targetWords.forEach(w => {
             if (articleText.includes(w)) score += 1
           })
-          
-          // Add random tiny score to break ties so it's not always the same if score is 0
-          return { ...p, recScore: score + Math.random() * 0.1 }
+
+          return { ...p, recScore: score }
         })
-        
-        // Sort by score, keep top 3
+
+        // Sort by relevance score, preserving deterministic server order on ties.
         scored.sort((a: any, b: any) => b.recScore - a.recScore)
         setRecommendedProducts(scored.slice(0, 3))
       } catch (err) {
@@ -237,10 +233,6 @@ export default function ArticleDetailClient({ post, params }: { post: any, param
               <Clock size={13} className="text-emerald-300" />
               {formattedPost.readTime}
             </span>
-            <span className="flex items-center gap-2 text-xs font-bold text-white/80 bg-white/10 backdrop-blur-sm px-4 py-2 rounded-xl border border-white/10">
-              <Star size={13} className="text-yellow-300" fill="currentColor" />
-              4.9
-            </span>
           </div>
         </div>
       </div>
@@ -268,25 +260,20 @@ export default function ArticleDetailClient({ post, params }: { post: any, param
               }
             </article>
 
-            {/* Divider + Share / Rating */}
+            {/* Divider + Share */}
             <div className="mt-14 pt-8 border-t border-emerald-50">
               <div className={`flex flex-wrap items-center justify-between gap-4 ${isRtl ? 'flex-row-reverse' : ''}`}>
                 <div className="flex items-center gap-3">
                   <ShareButton title={translate(formattedPost.title)} />
-                  <button 
+                  <button
+                    type="button"
+                    onClick={() => setLiked(v => !v)}
+                    aria-pressed={liked}
                     aria-label={language === 'ar' ? 'إعجاب بالمقال' : 'Like article'}
-                    className="flex items-center gap-2 text-gray-300 hover:text-rose-400 transition-all cursor-pointer"
+                    className={`flex items-center gap-1.5 transition-all cursor-pointer ${liked ? 'text-rose-500' : 'text-gray-300 hover:text-rose-400'}`}
                   >
-                    <Heart size={22} />
+                    <Heart size={22} fill={liked ? 'currentColor' : 'none'} />
                   </button>
-                </div>
-                <div className={`flex items-center gap-1 ${isRtl ? 'flex-row-reverse' : ''}`}>
-                  {[1,2,3,4,5].map(n => (
-                    <Star key={n} size={16} className="text-yellow-400" fill="currentColor" />
-                  ))}
-                  <span className={`text-gray-400 text-xs font-bold ${isRtl ? 'ml-2' : 'mr-2'}`}>
-                    {language === 'ar' ? '(4.9 تقييم)' : '(4.9 rating)'}
-                  </span>
                 </div>
               </div>
             </div>
@@ -299,9 +286,9 @@ export default function ArticleDetailClient({ post, params }: { post: any, param
                 <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-200">
                   <ShoppingBag size={18} className="text-white" />
                 </div>
-                <h3 className="text-xl md:text-2xl font-black text-gray-800">
+                <h2 className="text-xl md:text-2xl font-black text-gray-800">
                   {language === 'ar' ? 'منتجات مقترحة لك' : 'Recommended for you'}
-                </h3>
+                </h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {recommendedProducts.map(product => (

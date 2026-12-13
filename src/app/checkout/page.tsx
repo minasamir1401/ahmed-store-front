@@ -24,7 +24,10 @@ export default function CheckoutPage() {
   const [step, setStep] = useState(1) // 1: Shipping, 2: Payment, 3: Success
   const [paymentMethod, setPaymentMethod] = useState('instapay')
   const [placedOrder, setPlacedOrder] = useState<any>(null)
-  const [whatsappNumber, setWhatsappNumber] = useState('01201450111')
+  const [paymentProof, setPaymentProof] = useState<File | null>(null)
+  const [proofError, setProofError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const submitting = React.useRef(false)
   const [receivingNumber, setReceivingNumber] = useState('01009596452')
   const [shippingRates, setShippingRates] = useState<Record<string, number>>({})
   const [returnPolicy, setReturnPolicy] = useState('')
@@ -33,7 +36,6 @@ export default function CheckoutPage() {
     fetch('/api/settings')
       .then(res => res.json())
       .then(data => {
-        if (data.whatsapp_number) setWhatsappNumber(data.whatsapp_number)
         if (data.receiving_number) setReceivingNumber(data.receiving_number)
         if (data.shipping_rates) {
           try {
@@ -147,6 +149,7 @@ export default function CheckoutPage() {
   }
 
   const handlePlaceOrder = async () => {
+    if (submitting.current) return
     if (!formData.name || !formData.phone || !formData.address || !formData.governorate || !formData.district) {
       await showAlert(
         language === 'ar' 
@@ -157,6 +160,12 @@ export default function CheckoutPage() {
       return
     }
 
+    if (paymentMethod !== 'cod' && !paymentProof) {
+      setProofError(language === 'ar' ? 'ارفع صورة إثبات التحويل أولًا.' : 'Upload your transfer receipt first.')
+      return
+    }
+    submitting.current = true
+    setIsSubmitting(true)
     try {
       const getCookieVal = (name: string) => {
         if (typeof document === 'undefined') return null;
@@ -193,13 +202,19 @@ export default function CheckoutPage() {
         fbc: fbcVal || null
       }
 
+      const orderJson = JSON.stringify(orderPayload)
+      const upload = paymentMethod !== 'cod' && paymentProof ? new FormData() : null
+      if (upload && paymentProof) {
+        upload.append('order', orderJson)
+        upload.append('paymentProof', paymentProof)
+      }
       const response = await fetch('/api/orders', {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
+          ...(!upload ? { 'Content-Type': 'application/json' } : {}),
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
-        body: JSON.stringify(orderPayload)
+        body: upload ?? orderJson
       })
 
       const contentType = response.headers.get('content-type') || ''
@@ -231,6 +246,7 @@ export default function CheckoutPage() {
         trackPurchase(orderData);
 
         setPlacedOrder(orderData)
+        setPaymentProof(null)
         setStep(3)
         clearCart()
       } else {
@@ -248,6 +264,9 @@ export default function CheckoutPage() {
         language === 'ar' ? 'حدث خطأ أثناء إتمام الطلب' : 'An error occurred while placing the order', 
         language === 'ar' ? 'خطأ' : 'Error'
       )
+    } finally {
+      submitting.current = false
+      setIsSubmitting(false)
     }
   }
 
@@ -552,7 +571,12 @@ export default function CheckoutPage() {
                             name="payment" 
                             className="hidden" 
                             checked={paymentMethod === method.id}
-                            onChange={() => setPaymentMethod(method.id)}
+                            disabled={isSubmitting}
+                            onChange={() => {
+                              setPaymentMethod(method.id)
+                              setPaymentProof(null)
+                              setProofError('')
+                            }}
                           />
                           <div className={`w-10 h-10 xs:w-12 xs:h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${
                             paymentMethod === method.id ? 'bg-primary text-white' : 'bg-slate-100 text-slate-500'
@@ -602,24 +626,37 @@ export default function CheckoutPage() {
                                 : 'You can transfer to the above phone number via any mobile wallet (Vodafone Cash, Orange Cash, etc.).'}
                             </p>
                           )}
-                          <p>{language === 'ar' ? 'بعد التحويل، يرجى إرسال صورة إيصال التأكيد عبر الواتساب لتفعيل الطلب.' : 'After transferring, please send a screenshot of the confirmation receipt via WhatsApp to activate your order.'}</p>
-                          <a 
-                            href={`https://wa.me/20${whatsappNumber.replace(/^0/, '')}?text=${encodeURIComponent(`تم تحويل مبلغ ${total} ج.م لطلب جديد عبر ${paymentMethod === 'instapay' ? 'إنستاباي' : 'المحفظة الإلكترونية'} باسم: ${formData.name}`)}`} 
-                            target="_blank" 
-                            className={`inline-flex items-center justify-center gap-2 xs:gap-3 bg-[#25D366] text-white w-full py-3.5 xs:py-4 rounded-2xl font-bold hover:opacity-90 transition-all shadow-lg shadow-green-500/20 text-sm xs:text-base cursor-pointer ${isRtl ? 'flex-row' : 'flex-row-reverse'}`}
-                          >
-                            <Smartphone size={20} />
-                            <span>{language === 'ar' ? 'إرسال الإيصال عبر واتساب' : 'Send receipt via WhatsApp'}</span>
-                          </a>
+                          <label htmlFor="payment-proof" className="block font-bold">
+                            {language === 'ar' ? 'ارفع صورة إيصال التحويل بعد الدفع' : 'Upload your transfer receipt after payment'}
+                          </label>
+                          <p id="proof-help">{language === 'ar' ? 'صورة JPG أو PNG أو WebP، حتى 8 ميجابايت.' : 'JPG, PNG or WebP, up to 8 MB.'}</p>
+                          <input
+                            id="payment-proof"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            disabled={isSubmitting}
+                            aria-describedby="proof-help"
+                            onChange={event => {
+                              const file = event.target.files?.[0]
+                              const invalid = file && (file.size > 8 * 1024 * 1024 || !/\.(jpe?g|png|webp)$/i.test(file.name))
+                              if (invalid) event.target.value = ''
+                              setPaymentProof(file && !invalid ? file : null)
+                              setProofError(invalid ? (language === 'ar' ? 'اختار صورة بالصيغة والحجم الموضحين.' : 'Choose an image in a supported format and size.') : '')
+                            }}
+                            className="block w-full rounded-xl border border-amber-200 bg-white p-3 file:me-3 file:rounded-lg file:border-0 file:bg-amber-100 file:px-3 file:py-2"
+                          />
+                          {paymentProof && <p className="break-all">{paymentProof.name}</p>}
+                          {proofError && <p role="alert" className="text-red-700">{proofError}</p>}
                         </div>
                       </div>
                     )}
 
                     <button 
                       onClick={handlePlaceOrder}
-                      className="w-full bg-primary text-white h-14 xs:h-16 rounded-2xl font-bold text-base xs:text-lg hover:bg-primary/90 transition-all shadow-xl shadow-primary/20 cursor-pointer"
+                      disabled={isSubmitting}
+                      className="w-full bg-primary text-white h-14 xs:h-16 rounded-2xl font-bold text-base xs:text-lg hover:bg-primary/90 transition-all shadow-xl shadow-primary/20 cursor-pointer disabled:opacity-60"
                     >
-                      {language === 'ar' 
+                      {isSubmitting ? (language === 'ar' ? 'جاري إرسال الطلب…' : 'Submitting order…') : language === 'ar'
                         ? (paymentMethod === 'cod' ? `تأكيد الطلب ${total} ج.م` : `تأكيد ودفع ${total} ج.م`) 
                         : (paymentMethod === 'cod' ? `Confirm Order ${total} EGP` : `Confirm & Pay ${total} EGP`)}
                     </button>

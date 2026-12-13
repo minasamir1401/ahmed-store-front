@@ -19,6 +19,7 @@ import AdminImage from './components/AdminImage'
 import OffersForm from './components/OffersForm'
 import MedicalTipsForm from './components/MedicalTipsForm'
 import PixelsTab from './components/PixelsTab'
+import { DeletePaymentProofs, PaymentProofPreview } from './components/PaymentProof'
 import { productDisplayImages } from '@/lib/product-images'
 
 export default function AdminPage() {
@@ -559,6 +560,9 @@ ${itemsText}
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2 md:gap-3 w-full lg:w-auto justify-start lg:justify-end items-center">
+                  {activeTab === 'orders' && (
+                    <DeletePaymentProofs api={BACKEND_API} token={adminToken} onDeleted={() => { void fetchData() }} />
+                  )}
                   <button onClick={fetchData} className="p-3 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-2xl transition-all bg-white border border-slate-100 shadow-sm cursor-pointer" title="تحديث البيانات">
                     <RotateCcw size={16} className={loading ? 'animate-spin' : ''} />
                   </button>
@@ -1182,6 +1186,7 @@ ${itemsText}
               <div className="p-6 md:p-8 space-y-6 overflow-y-auto flex-1">
                 
                 {/* Status Update Control Section */}
+                {order.paymentProof && <PaymentProofPreview key={order.id} api={BACKEND_API} token={adminToken} orderId={order.id} />}
                 <div className="bg-slate-50 rounded-3xl p-5 border border-slate-150 space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-black text-slate-700">تحديث حالة الطلب وتتبع الشحن</h4>

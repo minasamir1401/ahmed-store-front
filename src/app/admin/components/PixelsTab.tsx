@@ -1,7 +1,55 @@
 "use client"
 
 import React, { useEffect, useState } from 'react'
-import { Eye, Loader2, Search, RotateCcw, Clock, ChevronLeft, ChevronRight, Activity, TrendingUp, ShoppingCart, User, Package } from 'lucide-react'
+import { Eye, Loader2, Search, RotateCcw, Clock, ChevronLeft, ChevronRight, Activity, TrendingUp, ShoppingCart, User, Package, CheckCircle2, AlertTriangle } from 'lucide-react'
+
+function parseEventMetadata(raw: unknown): any {
+  if (raw === null || raw === undefined || raw === '') return null
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return raw
+    }
+  }
+  return raw
+}
+
+function formatEventText(value: unknown, fallback = '---'): string {
+  if (value === null || value === undefined || value === '') return fallback
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (parsed && typeof parsed === 'object') {
+          return String(parsed.ar || parsed.en || trimmed)
+        }
+      } catch {
+        return value
+      }
+    }
+    return value
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    if (typeof obj.ar === 'string' || typeof obj.en === 'string') {
+      return String(obj.ar || obj.en)
+    }
+    return JSON.stringify(value)
+  }
+  return String(value)
+}
+
+function formatMetadataJson(value: unknown): string {
+  if (typeof value === 'string') return value
+  try {
+    return JSON.stringify(value, null, 2)
+  } catch {
+    return String(value ?? '')
+  }
+}
 
 interface PixelsTabProps {
   BACKEND_API: string
@@ -16,53 +64,48 @@ export default function PixelsTab({ BACKEND_API, fetchWithAdminAuth }: PixelsTab
   const [eventsLoading, setEventsLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [refreshTick, setRefreshTick] = useState(0)
   const [selectedEvent, setSelectedEvent] = useState<any>(null)
   
   const limit = 20
 
-  const getStats = async () => {
-    setStatsLoading(true)
-    try {
-      const res = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/pixel-stats`)
-      if (res.ok) {
-        setStats(await res.json())
-      }
-    } catch (err) {
-      console.error('Error fetching pixel stats:', err)
-    } finally {
-      setStatsLoading(false)
-    }
-  }
-
-  const getEvents = async (currentPage = page, search = searchQuery) => {
-    setEventsLoading(true)
-    try {
-      const offset = (currentPage - 1) * limit
-      const res = await fetchWithAdminAuth(`${BACKEND_API}/api/admin/pixel-events?limit=${limit}&offset=${offset}&search=${encodeURIComponent(search)}`)
-      if (res.ok) {
-        const json = await res.json()
-        setEvents(json.events || [])
-        setTotalEvents(json.total || 0)
-      }
-    } catch (err) {
-      console.error('Error fetching pixel events:', err)
-    } finally {
-      setEventsLoading(false)
-    }
-  }
+  useEffect(() => {
+    let active = true
+    fetchWithAdminAuth(`${BACKEND_API}/api/admin/pixel-stats`)
+      .then(async res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (active && data) setStats(data)
+      })
+      .catch(err => console.error('Error fetching pixel stats:', err))
+      .finally(() => {
+        if (active) setStatsLoading(false)
+      })
+    return () => { active = false }
+  }, [BACKEND_API, fetchWithAdminAuth, refreshTick])
 
   useEffect(() => {
-    getStats()
-  }, [])
-
-  useEffect(() => {
-    getEvents(page, searchQuery)
-  }, [page, searchQuery])
+    let active = true
+    const offset = (page - 1) * limit
+    fetchWithAdminAuth(`${BACKEND_API}/api/admin/pixel-events?limit=${limit}&offset=${offset}&search=${encodeURIComponent(searchQuery)}`)
+      .then(async res => (res.ok ? res.json() : null))
+      .then(json => {
+        if (active && json) {
+          setEvents(json.events || [])
+          setTotalEvents(json.total || 0)
+        }
+      })
+      .catch(err => console.error('Error fetching pixel events:', err))
+      .finally(() => {
+        if (active) setEventsLoading(false)
+      })
+    return () => { active = false }
+  }, [BACKEND_API, fetchWithAdminAuth, page, searchQuery, refreshTick])
 
   const handleRefresh = () => {
-    getStats()
-    getEvents(1, searchQuery)
+    setStatsLoading(true)
+    setEventsLoading(true)
     setPage(1)
+    setRefreshTick(t => t + 1)
   }
 
   const totalPages = Math.ceil(totalEvents / limit)
@@ -135,6 +178,34 @@ export default function PixelsTab({ BACKEND_API, fetchWithAdminAuth }: PixelsTab
 
   return (
     <div className="space-y-6">
+      {/* Meta Conversions API (CAPI) Status Banner */}
+      {!statsLoading && stats?.capi && (
+        <div className={`rounded-3xl px-5 py-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          stats.capi.enabled
+            ? 'bg-emerald-50/60 border-emerald-200 text-emerald-900'
+            : 'bg-amber-50/80 border-amber-200 text-amber-900'
+        }`}>
+          <div className="flex items-center gap-3">
+            {stats.capi.enabled ? (
+              <CheckCircle2 size={20} className="text-emerald-600 shrink-0" />
+            ) : (
+              <AlertTriangle size={20} className="text-amber-600 shrink-0" />
+            )}
+            <div className="space-y-0.5">
+              <div className="text-xs font-black">
+                {stats.capi.enabled
+                  ? 'Meta Conversions API (CAPI) مفعّل ويعمل من الخادم'
+                  : 'Meta Conversions API (CAPI) غير مفعّل في الخادم (META_ACCESS_TOKEN مفقود)'}
+              </div>
+              <div className="text-[10px] font-bold opacity-80">
+                Pixel / Dataset ID: <span className="font-mono select-all">{stats.capi.pixelId || '---'}</span>
+                {stats.capi.testMode ? ' • وضع الاختبار (Test Event Code مفعّل)' : ''}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Upper Stats Row */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {[
@@ -191,6 +262,7 @@ export default function PixelsTab({ BACKEND_API, fetchWithAdminAuth }: PixelsTab
                     <div className="text-blue-300 font-bold">صفحات: {day.PageView || 0}</div>
                     <div className="text-purple-300 font-bold">مشاهدة منتج: {day.ViewContent || 0}</div>
                     <div className="text-amber-300 font-bold">سلة: {day.AddToCart || 0}</div>
+                    <div className="text-indigo-300 font-bold">بدء الدفع: {day.InitiateCheckout || 0}</div>
                     <div className="text-emerald-300 font-bold">شراء: {day.Purchase || 0}</div>
                   </div>
 
@@ -203,6 +275,8 @@ export default function PixelsTab({ BACKEND_API, fetchWithAdminAuth }: PixelsTab
                       <div style={{ height: `${day.total ? ((day.ViewContent || 0) / day.total) * 100 : 0}%` }} className="bg-purple-500 w-full" />
                       {/* AddToCarts (amber) */}
                       <div style={{ height: `${day.total ? ((day.AddToCart || 0) / day.total) * 100 : 0}%` }} className="bg-amber-500 w-full" />
+                      {/* InitiateCheckout (indigo) */}
+                      <div style={{ height: `${day.total ? ((day.InitiateCheckout || 0) / day.total) * 100 : 0}%` }} className="bg-indigo-500 w-full" />
                       {/* Purchases (emerald) */}
                       <div style={{ height: `${day.total ? ((day.Purchase || 0) / day.total) * 100 : 0}%` }} className="bg-emerald-500 w-full" />
                     </div>
@@ -225,6 +299,10 @@ export default function PixelsTab({ BACKEND_API, fetchWithAdminAuth }: PixelsTab
             <div className="flex items-center gap-1.5">
               <div className="w-2.5 h-2.5 rounded bg-amber-500" />
               <span>إضافة للسلة</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="w-2.5 h-2.5 rounded bg-indigo-500" />
+              <span>بدء الدفع</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="w-2.5 h-2.5 rounded bg-emerald-500" />
@@ -382,83 +460,88 @@ export default function PixelsTab({ BACKEND_API, fetchWithAdminAuth }: PixelsTab
             {/* Metadata Detail Section */}
             <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
               {(() => {
-                try {
-                  const meta = JSON.parse(selectedEvent.metadata)
-                  if (!meta || typeof meta !== 'object') return <pre className="text-[10px] bg-slate-50 p-4 rounded-2xl text-left dir-ltr whitespace-pre-wrap">{selectedEvent.metadata}</pre>
-
-                  // Format beautifully if it's a product, order or cart
-                  if (selectedEvent.eventName === 'ViewContent' || selectedEvent.eventName === 'AddToCart' || selectedEvent.eventName === 'AddToWishlist') {
-                    return (
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                          {meta.image && (
-                            <img src={meta.image} className="w-12 h-12 rounded-xl object-cover border bg-white" alt="product" />
-                          )}
-                          <div>
-                            <span className="text-xs font-black text-slate-800 block">{meta.title}</span>
-                            <span className="text-[10px] text-slate-400 font-bold block mt-1">المعرف: {meta.id}</span>
-                            <span className="text-xs font-black text-emerald-600 block mt-1 font-sans">{meta.price} ج.م</span>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  }
-
-                  if (selectedEvent.eventName === 'InitiateCheckout') {
-                    return (
-                      <div className="space-y-4">
-                        <div className="flex items-center justify-between bg-indigo-50/30 border border-indigo-100 p-4 rounded-2xl">
-                          <span className="text-xs font-black text-slate-700">إجمالي قيمة السلة:</span>
-                          <span className="text-sm font-black text-indigo-600 font-sans">{meta.total} ج.م</span>
-                        </div>
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">المنتجات في السلة:</h4>
-                        <div className="space-y-2">
-                          {(meta.cart || []).map((item: any, i: number) => (
-                            <div key={i} className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px]">
-                              <span className="font-black text-slate-700 truncate max-w-[200px]">{item.title}</span>
-                              <span className="text-slate-500 font-bold font-sans">الكمية: {item.quantity} × {item.price} ج.م</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  }
-
-                  if (selectedEvent.eventName === 'Purchase') {
-                    return (
-                      <div className="space-y-4">
-                        <div className="bg-emerald-50/30 border border-emerald-100 p-4 rounded-2xl space-y-2">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-black text-slate-700">رقم الطلب:</span>
-                            <span className="font-black text-emerald-600 font-sans">#{meta.orderNumber}</span>
-                          </div>
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-black text-slate-700">القيمة الإجمالية:</span>
-                            <span className="font-black text-emerald-600 font-sans">{meta.total} ج.م</span>
-                          </div>
-                        </div>
-                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">المنتجات المشتراة:</h4>
-                        <div className="space-y-2">
-                          {(meta.items || []).map((item: any, i: number) => (
-                            <div key={i} className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px]">
-                              <span className="font-black text-slate-700 truncate max-w-[200px]">{item.title}</span>
-                              <span className="text-slate-500 font-bold font-sans">{item.quantity} × {item.price} ج.م</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  }
-
-                  // Default formatted JSON viewer
+                const meta = parseEventMetadata(selectedEvent.metadata)
+                if (!meta || typeof meta !== 'object') {
                   return (
-                    <pre className="text-[10px] bg-slate-50 p-4 rounded-2xl text-left dir-ltr whitespace-pre-wrap max-h-[220px] overflow-y-auto border border-slate-100 text-slate-650 font-sans">
-                      {JSON.stringify(meta, null, 2)}
+                    <pre className="text-[10px] bg-slate-50 p-4 rounded-2xl text-left dir-ltr whitespace-pre-wrap font-sans">
+                      {formatMetadataJson(meta)}
                     </pre>
                   )
-                } catch {
-                  return <pre className="text-[10px] bg-slate-50 p-4 rounded-2xl text-left dir-ltr whitespace-pre-wrap font-sans">{selectedEvent.metadata}</pre>
                 }
+
+                if (selectedEvent.eventName === 'ViewContent' || selectedEvent.eventName === 'AddToCart' || selectedEvent.eventName === 'AddToWishlist') {
+                  const qty = Number(meta.quantity) || 1
+                  return (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
+                        {typeof meta.image === 'string' && meta.image.trim() && (
+                          <img src={meta.image} className="w-12 h-12 rounded-xl object-cover border bg-white" alt="product" />
+                        )}
+                        <div>
+                          <span className="text-xs font-black text-slate-800 block">{formatEventText(meta.title)}</span>
+                          <span className="text-[10px] text-slate-400 font-bold block mt-1">المعرف: {formatEventText(meta.id)}</span>
+                          <span className="text-xs font-black text-emerald-600 block mt-1 font-sans">
+                            {formatEventText(meta.price, '0')} ج.م{selectedEvent.eventName === 'AddToCart' ? ` × ${qty}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                }
+
+                if (selectedEvent.eventName === 'InitiateCheckout') {
+                  const items = Array.isArray(meta.cart) ? meta.cart : []
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between bg-indigo-50/30 border border-indigo-100 p-4 rounded-2xl">
+                        <span className="text-xs font-black text-slate-700">إجمالي قيمة السلة:</span>
+                        <span className="text-sm font-black text-indigo-600 font-sans">{formatEventText(meta.total, '0')} ج.م</span>
+                      </div>
+                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">المنتجات في السلة:</h4>
+                      <div className="space-y-2">
+                        {items.map((item: any, i: number) => (
+                          <div key={i} className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px]">
+                            <span className="font-black text-slate-700 truncate max-w-[200px]">{formatEventText(item?.title)}</span>
+                            <span className="text-slate-500 font-bold font-sans">الكمية: {Number(item?.quantity) || 1} × {formatEventText(item?.price, '0')} ج.م</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                }
+
+                if (selectedEvent.eventName === 'Purchase') {
+                  const items = Array.isArray(meta.items) ? meta.items : []
+                  return (
+                    <div className="space-y-4">
+                      <div className="bg-emerald-50/30 border border-emerald-100 p-4 rounded-2xl space-y-2">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-black text-slate-700">رقم الطلب:</span>
+                          <span className="font-black text-emerald-600 font-sans">#{formatEventText(meta.orderNumber)}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-black text-slate-700">القيمة الإجمالية:</span>
+                          <span className="font-black text-emerald-600 font-sans">{formatEventText(meta.total, '0')} ج.م</span>
+                        </div>
+                      </div>
+                      <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-wider">المنتجات المشتراة:</h4>
+                      <div className="space-y-2">
+                        {items.map((item: any, i: number) => (
+                          <div key={i} className="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-[11px]">
+                            <span className="font-black text-slate-700 truncate max-w-[200px]">{formatEventText(item?.title)}</span>
+                            <span className="text-slate-500 font-bold font-sans">{Number(item?.quantity) || 1} × {formatEventText(item?.price, '0')} ج.م</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                }
+
+                return (
+                  <pre className="text-[10px] bg-slate-50 p-4 rounded-2xl text-left dir-ltr whitespace-pre-wrap max-h-[220px] overflow-y-auto border border-slate-100 text-slate-650 font-sans">
+                    {formatMetadataJson(meta)}
+                  </pre>
+                )
               })()}
             </div>
 

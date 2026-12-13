@@ -91,6 +91,7 @@ test('checkout and purchase include all product IDs and saved order values', () 
     assert.equal(item.quantity, 2);
   }
   assert.equal(options.eventID, 'ORD-SAVED');
+  assert.equal(payload.order_id, 'ORD-SAVED');
   assert.equal(browser.requests.at(-1).eventId, 'ORD-SAVED');
 });
 
@@ -111,6 +112,7 @@ test('base script recovers pending events even without another user action', () 
   browser.tracking.safeFbq('track', 'ViewContent', { content_ids: [products[1].id] }, { eventID: 'late-view' });
   browser.timeouts.forEach(fn => fn());
   const layout = fs.readFileSync(path.join(root, 'src/app/layout.tsx'), 'utf8');
+  assert.match(layout, /fbq\.disablePushState\s*=\s*true;/);
   const script = layout.match(/__html: `(!function\(f,b,e,v,n,t,s\)[\s\S]*?)`,/)[1];
   const firstScript = { parentNode: { insertBefore() {} } };
   browser.context.document.createElement = () => ({});
@@ -200,4 +202,14 @@ test('product page schema uses catalog JPEG images and matches catalog retailer 
   assert.match(pageSource, /const skuValue = product\.id/);
   assert.match(pageSource, /const mpnValue = explicitMpn \|\| explicitSku \|\| product\.id/);
   assert.match(pageSource, /"image": seoImages/);
+});
+
+test('PixelsTab safely parses pre-parsed object metadata without crashing React', () => {
+  const pixelsTab = fs.readFileSync(path.join(root, 'src/app/admin/components/PixelsTab.tsx'), 'utf8');
+  assert.doesNotMatch(pixelsTab, /JSON\.parse\(\s*selectedEvent\.metadata\s*\)/);
+  assert.doesNotMatch(pixelsTab, />\s*\{selectedEvent\.metadata\}\s*</);
+  assert.match(pixelsTab, /function parseEventMetadata/);
+  assert.match(pixelsTab, /function formatEventText/);
+  assert.match(pixelsTab, /function formatMetadataJson/);
+  assert.match(pixelsTab, /stats\?\.capi/);
 });

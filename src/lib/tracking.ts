@@ -25,7 +25,11 @@ export interface TrackedOrder {
 // Check if debug logs are enabled (mina password check, aligns with ConsoleManager.tsx)
 const isDebugEnabled = (): boolean => {
   if (typeof window === 'undefined') return false;
-  return localStorage.getItem('debug_pwd') === 'mina';
+  try {
+    return localStorage.getItem('debug_pwd') === 'mina';
+  } catch {
+    return false;
+  }
 };
 
 const logDebug = (platform: string, event: string, data?: any) => {
@@ -142,9 +146,12 @@ const sendEventToBackend = async (eventName: string, metadata?: any, eventId?: s
     const url = window.location.href;
     const fbp = getCookie('_fbp') || null;
     const fbc = getFbc() || null;
-    const token = typeof window !== 'undefined'
-      ? (sessionStorage.getItem('vitamins_hub_auth_token') || localStorage.getItem('vitamins_hub_auth_token'))
-      : null;
+    let token: string | null = null;
+    try {
+      token = sessionStorage.getItem('vitamins_hub_auth_token') || localStorage.getItem('vitamins_hub_auth_token');
+    } catch {
+      token = null;
+    }
     const headers: any = {
       'Content-Type': 'application/json'
     };
@@ -587,6 +594,7 @@ export const trackPurchase = (order: TrackedOrder) => {
     value,
     currency,
     num_items: rawItems.reduce((acc, i) => acc + (Number(i.quantity) || 1), 0),
+    ...(order.orderNumber ? { order_id: order.orderNumber } : {}),
   }, { eventID: eventId });
   logDebug('Meta', 'Purchase', { transactionId: order.orderNumber, itemIds, value, eventId });
 

@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
-export const revalidate = 1800; // 30 minutes
 
 const getBackendUrl = () => {
   const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -12,7 +11,7 @@ export async function GET() {
   try {
     const backendUrl = getBackendUrl();
     const res = await fetch(`${backendUrl}/api/catalog/facebook-feed.csv`, {
-      next: { revalidate: 1800 },
+      cache: 'no-store',
       headers: {
         'Accept': 'text/csv',
       },
@@ -28,7 +27,7 @@ export async function GET() {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': 'inline; filename="the-vitahub-facebook-catalog.csv"',
-        'Cache-Control': 'public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400',
+        'Cache-Control': 'no-store',
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
         'Cross-Origin-Resource-Policy': 'cross-origin',

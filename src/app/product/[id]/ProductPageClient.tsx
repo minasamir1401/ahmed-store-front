@@ -735,12 +735,6 @@ export default function ProductPageClient({
                   </div>
                 )}
               </motion.div>
-              {product.expiryDate && (
-                <motion.div variants={fadeUp} className="flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-400 px-3 py-1 rounded-xl text-xs font-black border border-amber-200/50 w-fit order-3 -mt-2 mb-2">
-                  <Calendar size={13} />
-                  <span>{language === 'ar' ? `تاريخ الانتهاء: ${product.expiryDate}` : `Expiry Date: ${product.expiryDate}`}</span>
-                </motion.div>
-              )}
 
               {/* Size Selector */}
               {sizeOptions.length > 0 && (

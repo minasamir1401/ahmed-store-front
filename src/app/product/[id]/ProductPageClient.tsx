@@ -302,7 +302,7 @@ export default function ProductPageClient({
   const wishlistTitle = JSON.stringify({ ar: titleBi.ar, en: titleEn })
   const allImages = productDisplayImages(product)
   const activeImage = allImages[selectedImage.productId === product.id ? selectedImage.index : 0] || allImages[0] || ''
-  const mainImageAlt = productImageAlt(product, getLocalizedValue(language, product.title, product.titleEn, translate))
+  const mainImageAlt = productImageAlt(product, getLocalizedValue(language, product.title, product.titleEn, translate), language)
   const mainImageWidth = product.imageWidth || 800
   const mainImageHeight = product.imageHeight || 800
   const featuresSource = language === 'en' && product.featuresEn ? product.featuresEn : product.features
@@ -1013,84 +1013,55 @@ export default function ProductPageClient({
                   })}
                 </div>
 
-                {/* Tabs Content */}
+                {/* Tabs Content - keep all panels in SSR HTML so crawlers index usage, ingredients, and warnings */}
                 <div className="p-3 max-[340px]:p-2.5 xs:p-8">
-                  <AnimatePresence mode="wait">
-                    {activeTab === 'overview' && (
-                      <motion.div
-                        key="overview"
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -15 }}
-                        transition={{ duration: 0.3 }}
-                        className="space-y-4 max-[340px]:space-y-2.5 xs:space-y-6"
-                      >
-                        <h2 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
-                          <span className="w-1 h-5 xs:w-1.5 xs:h-6 bg-primary rounded-full inline-block" />
-                          {language === 'ar' ? 'لمحة عامة عن المكمل الغذائي' : 'Supplement Overview'}
-                        </h2>
-                        <p className="text-slate-600 leading-relaxed font-medium text-xs max-[340px]:text-[11px] xs:text-sm whitespace-pre-line break-words">{getLocalizedValue(language, product.desc, product.descEn, translate)}</p>
-                      </motion.div>
-                    )}
+                  <div className={activeTab === 'overview' ? 'space-y-4 max-[340px]:space-y-2.5 xs:space-y-6' : 'hidden'}>
+                    <h2 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
+                      <span className="w-1 h-5 xs:w-1.5 xs:h-6 bg-primary rounded-full inline-block" />
+                      {language === 'ar' ? 'لمحة عامة عن المكمل الغذائي' : 'Supplement Overview'}
+                    </h2>
+                    <p className="text-slate-600 leading-relaxed font-medium text-xs max-[340px]:text-[11px] xs:text-sm whitespace-pre-line break-words">{getLocalizedValue(language, product.desc, product.descEn, translate)}</p>
+                  </div>
 
-                    {activeTab === 'usage' && (
-                      <motion.div
-                        key="usage"
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -15 }}
-                        transition={{ duration: 0.3 }}
-                        className="space-y-4 max-[340px]:space-y-2.5 xs:space-y-6"
-                      >
-                        <h2 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
-                          <span className="w-1 h-5 xs:w-1.5 xs:h-6 bg-primary rounded-full inline-block" />
-                          {t('prod_usage')}
-                        </h2>
-                        {product.usage ? (
-                          <div className="bg-emerald-50/40 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-emerald-100/50">
-                            <p className="text-slate-700 leading-relaxed text-xs max-[340px]:text-[11px] xs:text-sm whitespace-pre-line font-medium break-words">{getLocalizedValue(language, product.usage, product.usageEn, translate)}</p>
-                          </div>
-                        ) : (
-                          <p className="text-slate-400 text-xs max-[340px]:text-[11px] xs:text-sm italic">{language === 'ar' ? 'يرجى مراجعة ملصق العبوة للتعرف على طريقة الاستخدام المقترحة.' : 'Please check the bottle label for suggested use.'}</p>
-                        )}
-                      </motion.div>
+                  <div className={activeTab === 'usage' ? 'space-y-4 max-[340px]:space-y-2.5 xs:space-y-6' : 'hidden'}>
+                    <h2 className="text-base max-[340px]:text-sm xs:text-lg font-black text-slate-800 flex items-center gap-2">
+                      <span className="w-1 h-5 xs:w-1.5 xs:h-6 bg-primary rounded-full inline-block" />
+                      {t('prod_usage')}
+                    </h2>
+                    {(product.usage || (language === 'en' && product.usageEn)) ? (
+                      <div className="bg-emerald-50/40 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-emerald-100/50">
+                        <p className="text-slate-700 leading-relaxed text-xs max-[340px]:text-[11px] xs:text-sm whitespace-pre-line font-medium break-words">{getLocalizedValue(language, product.usage, product.usageEn, translate)}</p>
+                      </div>
+                    ) : (
+                      <p className="text-slate-400 text-xs max-[340px]:text-[11px] xs:text-sm italic">{language === 'ar' ? 'يرجى مراجعة ملصق العبوة للتعرف على طريقة الاستخدام المقترحة.' : 'Please check the bottle label for suggested use.'}</p>
                     )}
+                  </div>
 
-                    {activeTab === 'safety' && (
-                      <motion.div
-                        key="safety"
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -15 }}
-                        transition={{ duration: 0.3 }}
-                        className="space-y-4 max-[340px]:space-y-2.5 xs:space-y-6"
-                      >
-                        {product.ingredients && (
-                          <div className="space-y-2.5 max-[340px]:space-y-1.5 xs:space-y-3">
-                            <h3 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-slate-800">{language === 'ar' ? 'قائمة المكونات الكاملة:' : 'Full Ingredients List:'}</h3>
-                            <p className="text-slate-600 text-xs max-[340px]:text-[11px] xs:text-sm leading-relaxed font-medium bg-slate-50 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-slate-100 break-words">{getLocalizedValue(language, product.ingredients, product.ingredientsEn, translate)}</p>
-                          </div>
-                        )}
-                        {product.warnings && (
-                          <div className="space-y-2.5 max-[340px]:space-y-1.5 xs:space-y-3">
-                            <h3 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-red-600 flex items-center gap-1.5 xs:gap-2">
-                              <ShieldCheck size={14} className="flex-shrink-0" />
-                              {language === 'ar' ? 'تحذيرات هامة وإرشادات السلامة:' : 'Important Warnings & Safety Guidelines:'}
-                            </h3>
-                            <div className="bg-red-50/50 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-red-100">
-                              <p className="text-[11px] max-[340px]:text-[10px] xs:text-xs text-red-700/90 leading-relaxed font-bold italic whitespace-pre-line break-words">{getLocalizedValue(language, product.warnings, product.warningsEn, translate)}</p>
-                            </div>
-                          </div>
-                        )}
-                        {product.disclaimer && (
-                          <div className="pt-3 xs:pt-4 border-t border-slate-100">
-                            <span className="text-[9px] max-[340px]:text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1.5 xs:mb-2">{language === 'ar' ? 'إخلاء مسؤولية قانوني' : 'Legal Disclaimer'}</span>
-                            <p className="text-[9px] max-[340px]:text-[8px] text-slate-400 leading-relaxed italic break-words">{getLocalizedValue(language, product.disclaimer, product.disclaimerEn, translate)}</p>
-                          </div>
-                        )}
-                      </motion.div>
+                  <div className={activeTab === 'safety' ? 'space-y-4 max-[340px]:space-y-2.5 xs:space-y-6' : 'hidden'}>
+                    {(product.ingredients || (language === 'en' && product.ingredientsEn)) && (
+                      <div className="space-y-2.5 max-[340px]:space-y-1.5 xs:space-y-3">
+                        <h3 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-slate-800">{language === 'ar' ? 'قائمة المكونات الكاملة:' : 'Full Ingredients List:'}</h3>
+                        <p className="text-slate-600 text-xs max-[340px]:text-[11px] xs:text-sm leading-relaxed font-medium bg-slate-50 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-slate-100 break-words">{getLocalizedValue(language, product.ingredients, product.ingredientsEn, translate)}</p>
+                      </div>
                     )}
-                  </AnimatePresence>
+                    {(product.warnings || (language === 'en' && product.warningsEn)) && (
+                      <div className="space-y-2.5 max-[340px]:space-y-1.5 xs:space-y-3">
+                        <h3 className="text-xs max-[340px]:text-[11px] xs:text-sm font-black text-red-600 flex items-center gap-1.5 xs:gap-2">
+                          <ShieldCheck size={14} className="flex-shrink-0" />
+                          {language === 'ar' ? 'تحذيرات هامة وإرشادات السلامة:' : 'Important Warnings & Safety Guidelines:'}
+                        </h3>
+                        <div className="bg-red-50/50 p-3 max-[340px]:p-2 rounded-2xl xs:rounded-3xl border border-red-100">
+                          <p className="text-[11px] max-[340px]:text-[10px] xs:text-xs text-red-700/90 leading-relaxed font-bold italic whitespace-pre-line break-words">{getLocalizedValue(language, product.warnings, product.warningsEn, translate)}</p>
+                        </div>
+                      </div>
+                    )}
+                    {(product.disclaimer || (language === 'en' && product.disclaimerEn)) && (
+                      <div className="pt-3 xs:pt-4 border-t border-slate-100">
+                        <span className="text-[9px] max-[340px]:text-[8px] font-black text-slate-400 uppercase tracking-widest block mb-1.5 xs:mb-2">{language === 'ar' ? 'إخلاء مسؤولية قانوني' : 'Legal Disclaimer'}</span>
+                        <p className="text-[9px] max-[340px]:text-[8px] text-slate-400 leading-relaxed italic break-words">{getLocalizedValue(language, product.disclaimer, product.disclaimerEn, translate)}</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

@@ -111,7 +111,7 @@ export default function ProductCard({
   }
 
   const discountPercent = oldPrice && price ? Math.round(((oldPrice - price) / oldPrice) * 100) : null
-  const imgAlt = productImageAlt({ imageAlt, title, titleEn }, displayTitle)
+  const imgAlt = productImageAlt({ imageAlt, title, titleEn }, displayTitle, language)
   const displayImage = productDisplayImages({ id, image, images, updatedAt, imageUpdatedAt })[0]
   const cardImage = displayImage && failedImage !== displayImage ? displayImage : null
   const hasFrame = isFramedProductImage(cardImage)

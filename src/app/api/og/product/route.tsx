@@ -100,7 +100,11 @@ export async function GET(req: NextRequest) {
         .jpeg(jpegOptions)
         .toBuffer()
       return new Response(new Uint8Array(jpeg), {
-        headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' },
+        headers: {
+          'Content-Type': 'image/jpeg',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Robots-Tag': 'noindex, nofollow',
+        },
       })
     }
 
@@ -151,6 +155,7 @@ export async function GET(req: NextRequest) {
       headers: {
         'Content-Type': 'image/jpeg',
         'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Robots-Tag': 'noindex, nofollow',
       },
     })
   } catch (e: any) {

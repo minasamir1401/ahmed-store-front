@@ -51,6 +51,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
         siteUrl,
         noindex: true,
         includeHreflang: false,
+        includeCanonical: false,
       })
     }
 
@@ -94,6 +95,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       siteUrl,
       noindex: true,
       includeHreflang: false,
+      includeCanonical: false,
     })
   }
 }

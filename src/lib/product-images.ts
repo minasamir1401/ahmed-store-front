@@ -9,8 +9,13 @@ type VersionedImageSource = {
   imageUpdatedAt?: string | null
 }
 
-export const productImageAlt = (product: ProductImageSource, fallback = 'Product image') => {
-  return product?.imageAlt || product?.titleEn || product?.title || fallback
+export const productImageAlt = (product: ProductImageSource, fallback = 'Product image', lang?: 'ar' | 'en') => {
+  const customAlt = product?.imageAlt?.trim() || ''
+  if (lang === 'en') {
+    if (customAlt && !/[\u0600-\u06FF]/.test(customAlt)) return customAlt
+    return product?.titleEn || fallback || product?.title || 'Product image'
+  }
+  return customAlt || product?.titleEn || product?.title || fallback
 }
 
 export const productImageThumb = (src?: string | null) => {
@@ -112,27 +117,29 @@ export const isFramedProductImage = (src?: string | null) =>
 // Saved images already have a first-party JPEG endpoint. Use it for both the
 // storefront and the editor instead of hotlinking sites that reject browsers.
 export const productDisplayImages = (product: StoredProductImages): string[] => {
-  if (!product.id) return [product.image || '', ...parseImageList(product.images)].filter(Boolean)
+  const primaryImage = parseImageList(product.image)[0] || ''
+  if (!product.id) return [primaryImage, ...parseImageList(product.images)].filter(Boolean)
   const base = `/api/catalog/image/${encodeURIComponent(product.id)}`
   const version = productImageVersion(product)
   const displaySource = (source: string, catalogPath: string) =>
     isFramedProductImage(source) ? source : withImageVersion(`${catalogPath}?format=${CATALOG_IMAGE_FORMAT}`, version)
   return [
-    ...(product.image ? [displaySource(product.image, `${base}.jpg`)] : []),
+    ...(primaryImage ? [displaySource(primaryImage, `${base}.jpg`)] : []),
     ...parseImageList(product.images).map((source, index) => displaySource(source, `${base}/gallery/${index}.jpg`)),
   ]
 }
 
 // External crawlers (Meta Catalog, OpenGraph, Pixel Microdata) receive only the primary 1024px JPEG image.
 export const productCatalogImages = (product: StoredProductImages): string[] => {
+  const primaryImage = parseImageList(product.image)[0] || ''
   if (!product.id) {
-    const first = product.image || parseImageList(product.images)[0] || ''
+    const first = primaryImage || parseImageList(product.images)[0] || ''
     return first ? [first] : []
   }
   const base = `/api/catalog/image/${encodeURIComponent(product.id)}`
   const version = productImageVersion(product)
   const catalogUrl = (catalogPath: string) => withImageVersion(`${catalogPath}?format=${CATALOG_IMAGE_FORMAT}`, version)
-  if (product.image && product.image.trim()) {
+  if (primaryImage) {
     return [catalogUrl(`${base}.jpg`)]
   }
   const galleryFirst = parseImageList(product.images).find((source) => Boolean(source.trim()))
@@ -142,8 +149,9 @@ export const productCatalogImages = (product: StoredProductImages): string[] => 
 // An unsaved replacement must preview the new source, never the old cached image.
 export const savedProductImagePreview = (product: StoredProductImages | null | undefined, source: string): string => {
   if (!product?.id || !source) return source
+  const primaryImage = parseImageList(product.image)[0] || ''
   const images = productDisplayImages(product)
-  if (source === product.image) return images[0] || source
+  if (source === product.image || source === primaryImage) return images[0] || source
   const index = parseImageList(product.images).indexOf(source)
-  return index < 0 ? source : images[index + (product.image ? 1 : 0)] || source
+  return index < 0 ? source : images[index + (primaryImage ? 1 : 0)] || source
 }

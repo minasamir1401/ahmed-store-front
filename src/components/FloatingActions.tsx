@@ -4,8 +4,10 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import { MessageCircle, ArrowUp } from 'lucide-react'
 import { usePathname } from 'next/navigation'
+import { useLanguage } from '@/context/LanguageContext'
 
 export default function FloatingActions() {
+  const { t } = useLanguage()
   const [showBackToTop, setShowBackToTop] = React.useState(false)
   const [stickyBarVisible, setStickyBarVisible] = React.useState(false)
   const [whatsappNumber, setWhatsappNumber] = React.useState('01201450111')
@@ -60,7 +62,7 @@ export default function FloatingActions() {
         animate={{ opacity: 1, scale: 1 }}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
-        aria-label="تواصل معنا عبر واتساب"
+        aria-label={t('whatsapp_tooltip')}
         className="w-14 h-14 max-[340px]:w-10 max-[340px]:h-10 bg-green-500 text-white rounded-full flex items-center justify-center shadow-xl shadow-green-500/30"
         onClick={() => window.open(`https://wa.me/20${whatsappNumber.replace(/^0/, '')}`, '_blank')}
       >
@@ -74,7 +76,7 @@ export default function FloatingActions() {
           exit={{ opacity: 0, scale: 0.5, y: 20 }}
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.9 }}
-          aria-label="الرجوع إلى الأعلى"
+          aria-label={t('back_to_top')}
           className="w-14 h-14 max-[340px]:w-10 max-[340px]:h-10 bg-white text-primary rounded-full flex items-center justify-center shadow-xl border border-slate-100"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         >

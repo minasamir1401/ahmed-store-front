@@ -23,20 +23,33 @@ const outfit = localFont({
 });
 
 // ─── Metadata ──────────────────────────────────────────────────────────────
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://the-vitahub.com').replace(/\/+$/, '');
+  const isEn = (await headers()).get("x-lang") === "en";
+
+  const titleDefault = isEn
+    ? "The VitaHub | Original Vitamins & Supplements Store in Egypt"
+    : "The VitaHub | متجر المكملات والفيتامينات الأصلي بمصر";
+  const description = isEn
+    ? "Shop 100% original imported dietary supplements, vitamins, proteins, and wellness products in Egypt at The VitaHub with fast delivery."
+    : "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub (ذا فيتا هوب). توصيل سريع ودعم طبي متخصص.";
+  const ogTitle = isEn
+    ? "The VitaHub | Original Vitamins & Supplements Store in Egypt"
+    : "The VitaHub | متجر المكملات الغذائية والفيتامينات الأصلي في مصر";
 
   return {
     title: {
-      default: "The VitaHub | متجر المكملات والفيتامينات الأصلي بمصر",
+      default: titleDefault,
       template: "%s | The VitaHub"
     },
-    description: "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub (ذا فيتا هوب). توصيل سريع ودعم طبي متخصص.",
-    keywords: [
-      "فيتامينات", "مكملات غذائية", "بروتينات مصر", "مكملات جيم", "Vitamins Egypt",
-      "فيتامينات أصلية", "واي بروتين", "كرياتين", "The VitaHub", "ذا فيتا هوب", "ذا فيتاهوب", "فيتا هوب", "فيتاهوب", "VitaHub", "متجر مكملات غذائية",
-      "صحة ورشاقة", "مكملات مستوردة", "شراء فيتامينات مصر", "أوميجا 3", "فيتامين د"
-    ],
+    description,
+    keywords: isEn
+      ? ["vitamins Egypt", "dietary supplements", "original supplements", "whey protein", "creatine", "omega 3", "vitamin D", "The VitaHub"]
+      : [
+          "فيتامينات", "مكملات غذائية", "بروتينات مصر", "مكملات جيم", "Vitamins Egypt",
+          "فيتامينات أصلية", "واي بروتين", "كرياتين", "The VitaHub", "ذا فيتا هوب", "ذا فيتاهوب", "فيتا هوب", "فيتاهوب", "VitaHub", "متجر مكملات غذائية",
+          "صحة ورشاقة", "مكملات مستوردة", "شراء فيتامينات مصر", "أوميجا 3", "فيتامين د"
+        ],
     authors: [{ name: "The VitaHub Team", url: siteUrl }],
     metadataBase: new URL(siteUrl),
     robots: {
@@ -51,11 +64,11 @@ export function generateMetadata(): Metadata {
       },
     },
     openGraph: {
-      title: "The VitaHub | متجر المكملات الغذائية والفيتامينات الأصلي في مصر",
-      description: "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub. توصيل سريع ودعم طبي متخصص.",
-      url: siteUrl,
+      title: ogTitle,
+      description,
+      url: isEn ? `${siteUrl}/?lang=en` : siteUrl,
       siteName: "The VitaHub",
-      locale: "ar_EG",
+      locale: isEn ? "en_US" : "ar_EG",
       type: "website",
       images: [
         {
@@ -68,8 +81,8 @@ export function generateMetadata(): Metadata {
     },
     twitter: {
       card: "summary_large_image",
-      title: "The VitaHub | متجر المكملات الغذائية والفيتامينات الأصلي في مصر",
-      description: "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub. توصيل سريع ودعم طبي متخصص.",
+      title: ogTitle,
+      description,
       images: ["/logo-header.jpg"],
     },
     icons: {
@@ -93,8 +106,10 @@ export const viewport: Viewport = {
 };
 
 // ─── JSON-LD Structured Data (Server-side — يُقرأ بواسطة محركات البحث) ──────
-function JsonLdSchema() {
+function JsonLdSchema({ lang }: { lang: 'ar' | 'en' }) {
   const siteUrl = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://the-vitahub.com').replace(/\/+$/, '');
+  const isEn = lang === 'en';
+  const suffix = isEn ? '?lang=en' : '';
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -105,7 +120,9 @@ function JsonLdSchema() {
         "url": `${siteUrl}/`,
         "name": "The VitaHub",
         "alternateName": ["ذا فيتا هوب", "ذا فيتاهوب", "فيتا هوب", "VitaHub"],
-        "description": "متجر المكملات الغذائية والفيتامينات الأصلي الأول في مصر",
+        "description": isEn
+          ? "Original dietary supplements and vitamins store in Egypt"
+          : "متجر المكملات الغذائية والفيتامينات الأصلي الأول في مصر",
         "publisher": { "@id": `${siteUrl}/#organization` },
         "inLanguage": ["ar-EG", "en"],
         "potentialAction": [
@@ -113,7 +130,7 @@ function JsonLdSchema() {
             "@type": "SearchAction",
             "target": {
               "@type": "EntryPoint",
-              "urlTemplate": `${siteUrl}/products?search={search_term_string}`
+              "urlTemplate": `${siteUrl}/products?search={search_term_string}${isEn ? '&lang=en' : ''}`
             },
             "query-input": "required name=search_term_string"
           }
@@ -127,7 +144,9 @@ function JsonLdSchema() {
         "url": `${siteUrl}/`,
         "logo": `${siteUrl}/logo-header.jpg`,
         "image": `${siteUrl}/logo-header.jpg`,
-        "description": "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub.",
+        "description": isEn
+          ? "Shop 100% original imported dietary supplements, vitamins, proteins, and wellness products in Egypt at The VitaHub."
+          : "تسوق أفضل المكملات الغذائية، الفيتامينات، البروتينات، حوارق الدهون، ومنتجات الرشاقة الأصلية 100% في مصر مع The VitaHub.",
         "telephone": "+201201450111",
         "email": "the.vitaminshub@gmail.com",
         "priceRange": "$$",
@@ -139,18 +158,18 @@ function JsonLdSchema() {
         "paymentAccepted": ["InstaPay", "Cash", "Mobile Wallet"],
         "hasOfferCatalog": {
           "@type": "OfferCatalog",
-          "name": "منتجات The VitaHub",
+          "name": isEn ? "The VitaHub Products" : "منتجات The VitaHub",
           "itemListElement": [
-            { "@type": "OfferCatalog", "name": "فيتامينات ومكملات غذائية" },
-            { "@type": "OfferCatalog", "name": "بروتين ومكملات رياضية" },
-            { "@type": "OfferCatalog", "name": "صحة ورشاقة" }
+            { "@type": "OfferCatalog", "name": isEn ? "Vitamins & Dietary Supplements" : "فيتامينات ومكملات غذائية" },
+            { "@type": "OfferCatalog", "name": isEn ? "Protein & Sports Nutrition" : "بروتين ومكملات رياضية" },
+            { "@type": "OfferCatalog", "name": isEn ? "Health & Fitness" : "صحة ورشاقة" }
           ]
         },
         "address": {
           "@type": "PostalAddress",
-          "streetAddress": "شارع مصطفى النحاس، مدينة نصر",
-          "addressLocality": "القاهرة",
-          "addressRegion": "القاهرة",
+          "streetAddress": isEn ? "Mostafa El-Nahas St, Nasr City" : "شارع مصطفى النحاس، مدينة نصر",
+          "addressLocality": isEn ? "Cairo" : "القاهرة",
+          "addressRegion": isEn ? "Cairo" : "القاهرة",
           "postalCode": "11511",
           "addressCountry": "EG"
         },
@@ -164,16 +183,18 @@ function JsonLdSchema() {
       {
         "@type": "SiteNavigationElement",
         "@id": `${siteUrl}/#site-navigation`,
-        "name": ["الرئيسية", "المنتجات", "الأقسام", "العروض", "العلامات التجارية", "نصائح طبية", "الشحن", "الاسترجاع"],
+        "name": isEn
+          ? ["Home", "Products", "Categories", "Offers", "Brands", "Health Tips", "Shipping", "Returns"]
+          : ["الرئيسية", "المنتجات", "الأقسام", "العروض", "العلامات التجارية", "نصائح طبية", "الشحن", "الاسترجاع"],
         "url": [
-          `${siteUrl}/`,
-          `${siteUrl}/products`,
-          `${siteUrl}/categories`,
-          `${siteUrl}/offers`,
-          `${siteUrl}/brands`,
-          `${siteUrl}/health-tips`,
-          `${siteUrl}/shipping`,
-          `${siteUrl}/returns`
+          `${siteUrl}/${suffix}`,
+          `${siteUrl}/products${suffix}`,
+          `${siteUrl}/categories${suffix}`,
+          `${siteUrl}/offers${suffix}`,
+          `${siteUrl}/brands${suffix}`,
+          `${siteUrl}/health-tips${suffix}`,
+          `${siteUrl}/shipping${suffix}`,
+          `${siteUrl}/returns${suffix}`
         ]
       }
     ]
@@ -219,7 +240,7 @@ export default async function RootLayout({
       className={`h-full antialiased ${cairo.variable} ${outfit.variable}`}
     >
       <head>
-        <JsonLdSchema />
+        <JsonLdSchema lang={lang} />
         <script
           id="meta-pixel-base"
           dangerouslySetInnerHTML={{
@@ -254,9 +275,9 @@ fbq('track', 'PageView', {}, { eventID: pvId });`,
         {/* Skip Navigation — إمكانية الوصول (WCAG 2.4.1) */}
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:right-4 focus:z-[9999] focus:bg-primary focus:text-white focus:px-4 focus:py-2 focus:rounded-lg focus:font-bold focus:text-sm"
+          className={`sr-only focus:not-sr-only focus:fixed focus:top-4 ${lang === "en" ? "focus:left-4" : "focus:right-4"} focus:z-[9999] focus:bg-primary focus:text-white focus:px-4 focus:py-2 focus:rounded-lg focus:font-bold focus:text-sm`}
         >
-          التخطي للمحتوى الرئيسي
+          {lang === "en" ? "Skip to main content" : "التخطي للمحتوى الرئيسي"}
         </a>
 
         <ConsoleManager />

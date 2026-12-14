@@ -20,7 +20,9 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     title: isEn ? 'About our store in Egypt' : title,
     description: isEn ? 'Learn about The VitaHub, our store in Egypt, the products we offer and how to contact us.' : description,
     path: '/about',
-    keywords: ['The VitaHub', 'ذا فيتا هوب', 'عن ذا فيتا هوب', 'مكملات أصلية مصر'],
+    keywords: isEn
+      ? ['The VitaHub', 'about The VitaHub', 'original supplements Egypt', 'vitamins Egypt']
+      : ['The VitaHub', 'ذا فيتا هوب', 'عن ذا فيتا هوب', 'مكملات أصلية مصر'],
     siteUrl
   })
 }
@@ -38,7 +40,9 @@ export default async function AboutPage({ searchParams }: PageProps) {
         "@id": `${siteUrl}/about${suffix}#webpage`,
         "url": `${siteUrl}/about${suffix}`,
         "name": isEn ? "About our store in Egypt" : "عن The VitaHub | قصة نجاحنا وقيمنا الصحية",
-        "description": "تعرف على The VitaHub، المتجر الرائد للمكملات الغذائية المستوردة الأصلية في مصر."
+        "description": isEn
+          ? "Learn about The VitaHub, Egypt's trusted store for 100% original imported dietary supplements and vitamins."
+          : "تعرف على The VitaHub، المتجر الرائد للمكملات الغذائية المستوردة الأصلية في مصر."
       },
       {
         "@type": "Organization",
@@ -49,7 +53,9 @@ export default async function AboutPage({ searchParams }: PageProps) {
           "@type": "ImageObject",
           "url": `${siteUrl}/logo-header.jpg`
         },
-        "description": "المنصة الأولى الموثوقة لبيع المكملات الغذائية والفيتامينات والبروتينات الأصلية 100% في مصر.",
+        "description": isEn
+          ? "Trusted store for 100% original imported dietary supplements, vitamins, and sports nutrition in Egypt."
+          : "المنصة الأولى الموثوقة لبيع المكملات الغذائية والفيتامينات والبروتينات الأصلية 100% في مصر.",
         "foundingDate": "2024",
         "knowsAbout": ["Sports Nutrition", "Vitamins", "Supplements", "Fitness", "Healthy Lifestyle"],
         "contactPoint": {

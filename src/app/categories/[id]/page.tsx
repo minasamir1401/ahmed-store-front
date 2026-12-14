@@ -3,9 +3,9 @@ import React, { cache } from 'react'
 import type { Metadata } from 'next'
 import { notFound, permanentRedirect } from 'next/navigation'
 import CategoryDetailClient from './CategoryDetailClient'
-import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { getServerSiteUrl, safeDecodeParam, serializeJsonLd, splitSeoKeywords } from '@/lib/seo'
 import { publicPageMetadata } from '@/lib/site-metadata'
-import { absoluteProductImageUrl } from '@/lib/product-images'
+import { absoluteProductImageUrl, parseImageList } from '@/lib/product-images'
 import { getCategoryUrlParam, getProductUrlParam } from '@/lib/slug'
 
 interface PageParams {
@@ -48,12 +48,14 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       siteUrl,
       noindex: true,
       includeHreflang: false,
+      includeCanonical: false,
     })
   }
 
   const canonicalSlug = getCategoryUrlParam(category)
   const categoryName = isEn ? (category.nameEn || category.name) : category.name
-  const catImage = category.image ? absoluteProductImageUrl(category.image, siteUrl) : '/logo-header.jpg'
+  const rawCatImage = parseImageList(category.image)[0]
+  const catImage = rawCatImage ? absoluteProductImageUrl(rawCatImage, siteUrl) : '/logo-header.jpg'
 
   const baseTitle = (!isEn && category.seoTitle)
     ? category.seoTitle
@@ -68,9 +70,12 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
         ? `Shop 100% authentic imported ${categoryName} supplements and vitamins at The VitaHub Egypt with fast delivery.`
         : `تسوق منتجات ${categoryName} الأصلية 100% والمستوردة بأفضل الأسعار في مصر من The VitaHub مع شحن سريع لجميع المحافظات.`)
 
-  const keywords = category.seoKeywords
-    ? String(category.seoKeywords).split(',').map((k: string) => k.trim()).filter(Boolean)
-    : [categoryName, `مكملات ${categoryName}`, 'فيتامينات أصلية', 'The VitaHub']
+  const parsedKeywords = splitSeoKeywords(category.seoKeywords)
+  const keywords = parsedKeywords.length > 0
+    ? parsedKeywords
+    : (isEn
+        ? [categoryName, `${categoryName} supplements`, 'original vitamins Egypt', 'The VitaHub']
+        : [categoryName, `مكملات ${categoryName}`, 'فيتامينات أصلية', 'The VitaHub'])
 
   const path = '/categories/' + canonicalSlug + (!hasFilters && page > 1 ? '?page=' + page : '')
 
@@ -98,7 +103,7 @@ export default async function CategoryDetailPage({ params, searchParams }: PageP
   }
 
   const canonicalSlug = getCategoryUrlParam(category)
-  if (id !== canonicalSlug && decodeURIComponent(id) !== canonicalSlug) {
+  if (id !== canonicalSlug && safeDecodeParam(id) !== canonicalSlug) {
     const query = new URLSearchParams()
     if (page > 1) query.set('page', String(page))
     if (isEn) query.set('lang', 'en')
@@ -117,9 +122,11 @@ export default async function CategoryDetailPage({ params, searchParams }: PageP
     "@id": `${url}#collection`,
     "name": isEn ? `${categoryName} Supplements` : `منتجات ${categoryName}`,
     "url": url,
-    "description": category.seoDesc || (isEn
-      ? `Original ${categoryName} supplements at The VitaHub Egypt.`
-      : `تشكيلة ${categoryName} الأصلية في متجر The VitaHub مصر.`),
+    "description": (!isEn && category.seoDesc)
+      ? category.seoDesc
+      : (isEn
+          ? `Original ${categoryName} supplements at The VitaHub Egypt.`
+          : `تشكيلة ${categoryName} الأصلية في متجر The VitaHub مصر.`),
     "mainEntity": {
       "@type": "ItemList",
       "numberOfItems": totalProducts,

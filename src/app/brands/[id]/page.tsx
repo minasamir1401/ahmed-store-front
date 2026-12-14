@@ -3,9 +3,9 @@ import BrandDetailPageClient from './BrandDetailPageClient'
 import type { Metadata } from 'next'
 import { cache } from 'react'
 import { notFound, permanentRedirect } from 'next/navigation'
-import { getServerSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { getServerSiteUrl, safeDecodeParam, serializeJsonLd, splitSeoKeywords } from '@/lib/seo'
 import { publicPageMetadata } from '@/lib/site-metadata'
-import { absoluteProductImageUrl } from '@/lib/product-images'
+import { absoluteProductImageUrl, parseImageList } from '@/lib/product-images'
 import { getBrandUrlParam, getProductUrlParam } from '@/lib/slug'
 
 interface PageParams {
@@ -49,12 +49,14 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       siteUrl,
       noindex: true,
       includeHreflang: false,
+      includeCanonical: false,
     })
   }
 
   const canonicalSlug = getBrandUrlParam(brand)
   const brandName = isEn ? (brand.nameEn || brand.name) : brand.name
-  const brandImage = brand.image ? absoluteProductImageUrl(brand.image, siteUrl) : '/logo-header.jpg'
+  const rawBrandImage = parseImageList(brand.image)[0]
+  const brandImage = rawBrandImage ? absoluteProductImageUrl(rawBrandImage, siteUrl) : '/logo-header.jpg'
 
   const title = (!isEn && brand.seoTitle)
     ? brand.seoTitle
@@ -68,9 +70,12 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
         ? `Shop 100% original ${brandName} supplements and vitamins in Egypt at The VitaHub with fast delivery.`
         : `تسوق جميع منتجات ${brandName} الأصلية 100% في مصر من ذا فيتا هوب مع توصيل سريع لجميع المحافظات.`)
 
-  const keywords = brand.seoKeywords
-    ? String(brand.seoKeywords).split(',').map((k: string) => k.trim()).filter(Boolean)
-    : [brandName, `${brandName} مصر`, `مكملات ${brandName}`, 'فيتامينات أصلية', 'The VitaHub']
+  const parsedKeywords = splitSeoKeywords(brand.seoKeywords)
+  const keywords = parsedKeywords.length > 0
+    ? parsedKeywords
+    : (isEn
+        ? [brandName, `${brandName} Egypt`, `${brandName} supplements`, 'original vitamins', 'The VitaHub']
+        : [brandName, `${brandName} مصر`, `مكملات ${brandName}`, 'فيتامينات أصلية', 'The VitaHub'])
 
   return publicPageMetadata({
     title,
@@ -93,7 +98,7 @@ export default async function BrandDetailPage({ params, searchParams }: PagePara
   }
 
   const canonicalSlug = getBrandUrlParam(brand)
-  if (resolvedParams.id !== canonicalSlug && decodeURIComponent(resolvedParams.id) !== canonicalSlug) {
+  if (resolvedParams.id !== canonicalSlug && safeDecodeParam(resolvedParams.id) !== canonicalSlug) {
     permanentRedirect(`/brands/${canonicalSlug}${isEn ? '?lang=en' : ''}`)
   }
 

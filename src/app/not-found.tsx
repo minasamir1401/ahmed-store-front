@@ -1,17 +1,21 @@
-﻿'use client';
+'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import Link from '@/components/LocalizedLink';
 import { motion } from 'framer-motion';
-import { ShieldAlert, ArrowRight, HelpCircle } from 'lucide-react';
+import { ArrowRight, HelpCircle } from 'lucide-react';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function NotFound() {
+  const { language, dir } = useLanguage();
+  const isEn = language === 'en';
+
   return (
     <>
       <Header />
-      <main className="min-h-[70vh] bg-white flex flex-col items-center justify-center p-6 relative overflow-hidden" dir="rtl">
+      <main className="min-h-[70vh] bg-white flex flex-col items-center justify-center p-6 relative overflow-hidden" dir={dir}>
         {/* Ambient glow circles */}
         <div className="absolute top-10 right-10 w-80 h-80 bg-emerald-100 rounded-full blur-[100px] opacity-35 pointer-events-none" />
         <div className="absolute bottom-10 left-10 w-80 h-80 bg-amber-100 rounded-full blur-[100px] opacity-25 pointer-events-none" />
@@ -45,10 +49,12 @@ export default function NotFound() {
               404
             </h1>
             <h2 className="text-2xl font-black text-slate-800">
-              الصفحة غير موجودة!
+              {isEn ? 'Page Not Found!' : 'الصفحة غير موجودة!'}
             </h2>
             <p className="text-sm font-bold text-slate-400 leading-relaxed max-w-sm mx-auto">
-              عذراً، الصفحة التي تبحث عنها غير موجودة أو تم نقلها. دعنا نساعدك في العودة لرحلتك الصحية المليئة بالنشاط.
+              {isEn
+                ? 'Sorry, the page you are looking for does not exist or has been moved. Let us help you get back to shopping.'
+                : 'عذراً، الصفحة التي تبحث عنها غير موجودة أو تم نقلها. دعنا نساعدك في العودة لرحلتك الصحية المليئة بالنشاط.'}
             </p>
           </div>
 
@@ -59,8 +65,8 @@ export default function NotFound() {
                 whileTap={{ scale: 0.97 }}
                 className="inline-flex items-center gap-2 px-10 py-4 bg-primary text-white rounded-2xl font-black text-xs shadow-xl shadow-emerald-700/10 hover:bg-[#235f47] transition-all cursor-pointer"
               >
-                العودة للرئيسية
-                <ArrowRight size={16} className="rotate-180" />
+                {isEn ? 'Back to Home' : 'العودة للرئيسية'}
+                <ArrowRight size={16} className={isEn ? '' : 'rotate-180'} />
               </motion.button>
             </Link>
           </div>

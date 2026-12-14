@@ -18,6 +18,8 @@ export type SimilarProductMatch = {
   url: string
   similarityScore: number
   relationType: 'potential_duplicate' | 'variant_difference' | 'related_alternative'
+  tag?: 'duplicate_warning' | 'variant_difference' | 'similar_product'
+  duplicateWarning?: boolean
   sameBrand: boolean
   sameCategory: boolean
   strengths: string[]
@@ -107,7 +109,7 @@ export type SuggestionProposal = {
 }
 
 export type InternalLinkSuggestion = {
-  type: 'category' | 'brand' | 'similar_product' | 'variant_product' | 'health_tip'
+  type: 'category' | 'brand' | 'similar_product' | 'variant_product' | 'duplicate_warning' | 'health_tip'
   url: string
   title: string
   anchor: string
@@ -219,6 +221,17 @@ export const ISSUE_FILTER_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'mismatch_pack_count_servings', label: 'تناقض حجم العبوة وعدد الحصص' },
   { value: 'mismatch_category', label: 'تضارب التصنيف التغذوي' },
   { value: 'mismatch_origin_country', label: 'تضارب بلد المنشأ والماركة' },
+  { value: 'mismatch_placeholder_brand', label: 'وجود ماركة وهمية (Other)' },
   { value: 'mismatch_vegan_ingredients', label: 'تضارب المكونات النباتية' },
   { value: 'mismatch_cross_brand', label: 'تداخل علامات تجارية' },
 ]
+
+export function hasSeoProblems(item: Pick<AuditProductItem, 'statusTier' | 'score' | 'issues'>): boolean {
+  return (
+    item.statusTier !== 'excellent' ||
+    item.score < 85 ||
+    (item.issues || []).some(
+      (iss) => iss.severity === 'critical' || iss.severity === 'high' || iss.code?.startsWith('mismatch_')
+    )
+  )
+}

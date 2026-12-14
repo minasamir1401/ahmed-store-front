@@ -17,6 +17,7 @@ type PublicPageMetadataInput = {
   canonicalPath?: string
   noindex?: boolean
   includeHreflang?: boolean
+  includeCanonical?: boolean
 }
 
 export const publicPageMetadata = ({ 
@@ -29,7 +30,8 @@ export const publicPageMetadata = ({
   siteUrl = process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://the-vitahub.com',
   canonicalPath,
   noindex = false,
-  includeHreflang = true
+  includeHreflang = true,
+  includeCanonical = true
 }: PublicPageMetadataInput): Metadata => {
   const cleanSiteUrl = siteUrl.replace(/\/+$/, '')
   const basePath = `${cleanSiteUrl}${path}`
@@ -45,26 +47,24 @@ export const publicPageMetadata = ({
     description,
     keywords,
     metadataBase: new URL(cleanSiteUrl),
-    alternates: {
-      canonical: targetCanonical,
-      ...(includeHreflang && !noindex ? {
-        languages: {
-          'ar': basePath,
-          'en': `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en`,
-          'ar-EG': basePath,
-          'en-EG': `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en`,
-          'x-default': basePath
-        }
-      } : {})
-    },
+    ...(includeCanonical ? {
+      alternates: {
+        canonical: targetCanonical,
+        ...(includeHreflang && !noindex ? {
+          languages: {
+            'ar': basePath,
+            'en': `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en`,
+            'ar-EG': basePath,
+            'en-EG': `${basePath}${basePath.includes('?') ? '&' : '?'}lang=en`,
+            'x-default': basePath
+          }
+        } : {})
+      }
+    } : {}),
     robots: noindex
       ? {
           index: false,
           follow: true,
-          googleBot: {
-            index: false,
-            follow: true,
-          },
         }
       : {
           index: true,

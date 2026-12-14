@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { cache } from 'react'
 import { catalogApi } from '@/lib/catalog-index'
 import { absoluteProductImageUrl, productImageAlt, productCatalogImages } from '@/lib/product-images'
-import { getServerSiteUrl as getSiteUrl, serializeJsonLd } from '@/lib/seo'
+import { getServerSiteUrl as getSiteUrl, resolveBrandLabel, safeDecodeParam, serializeJsonLd, splitSeoKeywords } from '@/lib/seo'
 import { publicPageMetadata } from '@/lib/site-metadata'
 import { getCategoryUrlParam, getProductIdFromParam, getProductUrlParam } from '@/lib/slug'
 import { notFound, permanentRedirect } from 'next/navigation'
@@ -166,16 +166,18 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       siteUrl,
       noindex: true,
       includeHreflang: false,
+      includeCanonical: false,
     })
   }
 
   const seoImages = productSeoImages(product, siteUrl)
   const primaryImageUrl = seoImages[0]
-  const imageAlt = productImageAlt(product, product.title)
+  const imageAlt = productImageAlt(product, isEn ? (product.titleEn || product.title) : product.title, isEn ? 'en' : 'ar')
   const title = productSeoTitle(product, isEn)
   const description = productSeoDescription(product, isEn)
   const canonicalWithLang = isEn ? `${canonicalUrl}?lang=en` : canonicalUrl
-  const brandLabel = product.brand?.name?.trim() || 'The VitaHub'
+  const brandLabel = resolveBrandLabel(product.brand, isEn)
+  const keywords = splitSeoKeywords(product.seoKeywords, product.seoKeywordsEn)
 
   return {
     title,
@@ -185,10 +187,7 @@ export async function generateMetadata({ params, searchParams }: PageParams): Pr
       follow: true,
       googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1, 'max-video-preview': -1 },
     },
-    keywords: [
-      ...(product.seoKeywords ? product.seoKeywords.split(',').map((k: string) => k.trim()) : []),
-      ...(product.seoKeywordsEn ? product.seoKeywordsEn.split(',').map((k: string) => k.trim()) : [])
-    ].filter(Boolean) || undefined,
+    keywords: keywords.length > 0 ? keywords : undefined,
     metadataBase: new URL(siteUrl),
     alternates: {
       canonical: canonicalWithLang,
@@ -255,7 +254,7 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
   }
 
   const expectedParam = getProductUrlParam(product)
-  if (resolvedParams.id !== expectedParam && decodeURIComponent(resolvedParams.id) !== expectedParam) {
+  if (resolvedParams.id !== expectedParam && safeDecodeParam(resolvedParams.id) !== expectedParam) {
     const searchStr = new URLSearchParams(resolvedSearchParams).toString()
     const query = searchStr ? `?${searchStr}` : ''
     permanentRedirect(`/product/${expectedParam}${query}`)
@@ -276,12 +275,16 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
   const specLabel = (spec: ProductSpec) => typeof spec.label === 'string' ? spec.label.toUpperCase() : ''
   const specText = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : undefined
   const explicitSku = specText(specs.find((s) => specLabel(s).includes('SKU'))?.value)
-  const gtinValue = specText(specs.find((s) => specLabel(s).includes('GTIN') || specLabel(s).includes('BARCODE') || (s.label || '').includes('باركود'))?.value)
+  const rawGtin = specText(specs.find((s) => {
+    const lbl = specLabel(s)
+    return lbl.includes('GTIN') || lbl.includes('BARCODE') || lbl.includes('UPC') || lbl.includes('EAN') || (s.label || '').includes('باركود')
+  })?.value)?.trim()
+  const gtinValue = rawGtin && /^\d{8,14}$/.test(rawGtin) ? rawGtin : undefined
   const explicitMpn = specText(specs.find((s) => specLabel(s).includes('MPN') || specLabel(s).includes('MODEL') || (s.label || '').includes('موديل'))?.value)
   // Align JSON-LD sku with catalog <g:id> and Pixel content_ids so Meta Microdata matches catalog items.
   const skuValue = product.id
   const mpnValue = explicitMpn || explicitSku || product.id
-  const brandLabel = product.brand?.name?.trim() || 'The VitaHub'
+  const brandLabel = resolveBrandLabel(product.brand, isEn)
   const productUrl = `${siteUrl}/product/${expectedParam}${isEn ? '?lang=en' : ''}`
   const displayTitle = isEn ? (product.titleEn || product.title) : product.title
   const displayDesc = productSeoDescription(product, isEn)
@@ -300,28 +303,57 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
     "applicableCountry": "EG",
     "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
     "merchantReturnDays": 7,
-    "returnMethod": "https://schema.org/ReturnByMail"
+    "returnMethod": "https://schema.org/ReturnByMail",
+    "returnFees": "https://schema.org/FreeReturn"
   }
 
-  const baseOffer = {
+  const buildOffer = (offerPrice: number) => ({
     "@type": "Offer",
     "url": productUrl,
     "priceCurrency": "EGP",
-    "price": product.price,
+    "price": offerPrice,
     "itemCondition": "https://schema.org/NewCondition",
     "availability": "https://schema.org/InStock",
     "seller": {
       "@type": "Organization",
       "name": "The VitaHub"
     },
+    "shippingDetails": {
+      "@type": "OfferShippingDetails",
+      "shippingRate": {
+        "@type": "MonetaryAmount",
+        "value": offerPrice >= 2000 ? 0 : 60,
+        "currency": "EGP"
+      },
+      "shippingDestination": {
+        "@type": "DefinedRegion",
+        "addressCountry": "EG"
+      },
+      "deliveryTime": {
+        "@type": "ShippingDeliveryTime",
+        "handlingTime": {
+          "@type": "QuantitativeValue",
+          "minValue": 1,
+          "maxValue": 2,
+          "unitCode": "DAY"
+        },
+        "transitTime": {
+          "@type": "QuantitativeValue",
+          "minValue": 1,
+          "maxValue": 4,
+          "unitCode": "DAY"
+        }
+      }
+    },
     "hasMerchantReturnPolicy": returnPolicySchema
-  }
+  })
 
   const structuredData: JsonLd = parsedSizes.length > 1
     ? {
         "@context": "https://schema.org/",
         "@type": "ProductGroup",
         "name": displayTitle,
+        "image": seoImages,
         "description": displayDesc,
         "url": productUrl,
         "productGroupID": product.id,
@@ -336,19 +368,18 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
           return {
             "@type": "Product",
             "name": `${displayTitle} (${sizeLabel})`,
+            "url": productUrl,
             "image": seoImages,
             "description": displayDesc,
             "sku": idx === 0 ? skuValue : `${skuValue}-${idx + 1}`,
             "mpn": mpnValue,
+            ...(gtinValue ? { "gtin": gtinValue } : {}),
             "size": sizeLabel,
             "brand": {
               "@type": "Brand",
               "name": brandLabel
             },
-            "offers": {
-              ...baseOffer,
-              "price": variantPrice
-            }
+            "offers": buildOffer(variantPrice)
           }
         })
       }
@@ -358,7 +389,7 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
         "name": displayTitle,
         "url": productUrl,
         "image": seoImages,
-        "alternateName": product.imageAlt || product.titleEn || product.title,
+        "alternateName": productImageAlt(product, displayTitle, isEn ? 'en' : 'ar'),
         "description": displayDesc,
         "sku": skuValue,
         "mpn": mpnValue,
@@ -367,7 +398,7 @@ export default async function ProductPage({ params, searchParams }: PageParams) 
           "@type": "Brand",
           "name": brandLabel
         },
-        "offers": baseOffer
+        "offers": buildOffer(product.price)
       }
 
   const catName = isEn ? (product.category?.nameEn || product.category?.name || "Supplements") : (product.category?.name || "المكملات الغذائية")

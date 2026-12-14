@@ -15,6 +15,7 @@ import SeoSettingsModal from './components/SeoSettingsModal'
 import SeoHistoryModal from './components/SeoHistoryModal'
 import {
   ISSUE_FILTER_OPTIONS,
+  hasSeoProblems,
   type AuditProductItem,
   type AuditSummary,
   type ProductSuggestionState,
@@ -427,6 +428,38 @@ export default function SeoAuditorClient() {
     return list
   }, [items, searchQuery, issueFilter, scoreFilter, sortBy, sortDir])
 
+  const problemItemsInView = useMemo(
+    () => filteredItems.filter(hasSeoProblems),
+    [filteredItems]
+  )
+
+  const problemItemsAll = useMemo(
+    () => items.filter(hasSeoProblems),
+    [items]
+  )
+
+  const handleSelectProblemItems = () => {
+    const targetList = problemItemsInView.length > 0 ? problemItemsInView : problemItemsAll
+    if (targetList.length === 0) {
+      setSelectedIds(new Set())
+      setBannerMessage({
+        type: 'success',
+        text: 'لا توجد منتجات بها مشاكل SEO فعلية حالياً — جميع المنتجات بحالة ممتازة.',
+      })
+      return
+    }
+    if (problemItemsInView.length === 0 && problemItemsAll.length > 0) {
+      if (scoreFilter !== 'all') setScoreFilter('all')
+      if (issueFilter !== 'all') setIssueFilter('all')
+      if (searchQuery.trim()) setSearchQuery('')
+    }
+    setSelectedIds(new Set(targetList.map((i) => i.id)))
+    setBannerMessage({
+      type: 'success',
+      text: `تم تحديد ${targetList.length} منتج به مشاكل SEO فعلية من أصل ${items.length}.`,
+    })
+  }
+
   const pendingApprovalsAll = useMemo(() => {
     return Object.entries(proposals)
       .filter(([, p]) => p.status === 'ready' || p.status === 'edited')
@@ -657,12 +690,10 @@ export default function SeoAuditorClient() {
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setSelectedIds(new Set(filteredItems.filter((i) => i.score < 85 || i.issues.length > 0).map((i) => i.id)))
-                    }
+                    onClick={handleSelectProblemItems}
                     className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-black cursor-pointer"
                   >
-                    تحديد المنتجات التي بها مشاكل فقط
+                    تحديد المنتجات التي بها مشاكل فقط ({problemItemsInView.length > 0 ? problemItemsInView.length : problemItemsAll.length})
                   </button>
                   {selectedIds.size > 0 && (
                     <button
@@ -839,7 +870,9 @@ export default function SeoAuditorClient() {
                   {filteredItems.map((item) => {
                     const propState = proposals[item.id]
                     const statusBadge = proposalStatusBadge(propState?.status)
-                    const dupCount = item.similarProducts.filter((s) => s.relationType === 'potential_duplicate').length
+                    const dupCount = item.similarProducts.filter(
+                      (s) => s.relationType === 'potential_duplicate' || s.tag === 'duplicate_warning' || s.duplicateWarning
+                    ).length
                     const variantCount = item.similarProducts.filter((s) => s.relationType === 'variant_difference').length
 
                     return (

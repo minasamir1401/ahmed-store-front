@@ -55,8 +55,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (bilingual) entries.push({ url: en, ...common })
   }
 
-  for (const path of ['/', '/products', '/product-directory', '/categories', '/brands', '/offers', '/health-tips', '/bmi-calculator', '/faq', '/about', '/privacy-policy']) add(path)
-  for (const path of ['/shipping', '/returns']) add(path, undefined, undefined, false)
+  for (const path of ['/', '/products', '/product-directory', '/categories', '/brands', '/offers', '/health-tips', '/bmi-calculator', '/faq', '/about', '/privacy-policy', '/shipping', '/returns']) add(path)
   for (let page = 2; page <= Math.ceil(products.length / 24); page++) add(`/products?page=${page}`)
 
   const categoryCounts = new Map<string, number>()

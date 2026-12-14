@@ -14,7 +14,9 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     title: isEn ? 'Frequently asked questions' : 'الأسئلة الشائعة',
     description: isEn ? 'Find answers about ordering, payment, shipping and returns at The VitaHub Egypt.' : 'إجابات على الأسئلة الشائعة حول الفيتامينات الأصلية، طرق الشحن والتوصيل، سياسة الإرجاع، وأصالة المكملات الغذائية في متجر The VitaHub.',
     path: '/faq',
-    keywords: ['أسئلة المكملات الغذائية', 'أصالة الفيتامينات', 'شحن مكملات مصر', 'The VitaHub FAQ'],
+    keywords: isEn
+      ? ['supplements FAQ', 'authentic vitamins Egypt', 'The VitaHub shipping', 'The VitaHub FAQ']
+      : ['أسئلة المكملات الغذائية', 'أصالة الفيتامينات', 'شحن مكملات مصر', 'The VitaHub FAQ'],
   })
 }
 

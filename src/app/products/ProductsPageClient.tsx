@@ -515,7 +515,7 @@ function ProductsContent({
     setLoading(true)
     setError(null)
     try {
-      const q = searchParams.get('search') || ''
+      const q = searchParams.get('search') || searchParams.get('q') || ''
       const catQuery = cats.length > 0 ? `&categoryId=${cats.join(',')}` : ''
       
       // Send price filters only if the user has modified them

@@ -62,7 +62,9 @@ export default function SeoComparisonModal({
   }
 
   const relationBadge = (type: string) => {
-    if (type === 'potential_duplicate') return { label: 'تطابق محتمل (مراجعة التكرار)', cls: 'bg-red-100 text-red-700 border-red-200' }
+    if (type === 'potential_duplicate' || type === 'duplicate_warning') {
+      return { label: 'تحذير تكرار (duplicate_warning)', cls: 'bg-red-100 text-red-700 border-red-200' }
+    }
     if (type === 'variant_difference') return { label: 'نسخة/تركيز أو حجم مختلف', cls: 'bg-sky-100 text-sky-700 border-sky-200' }
     return { label: 'منتج مشابه / مكمل ذو صلة', cls: 'bg-slate-100 text-slate-700 border-slate-200' }
   }
@@ -454,9 +456,9 @@ export default function SeoComparisonModal({
                 </div>
                 <div className="space-y-2">
                   {proposalState.internalLinks.map((lnk, idx) => (
-                    <div key={idx} className="bg-white p-2.5 rounded-xl border border-emerald-100 flex items-center justify-between gap-2 text-xs">
+                    <div key={idx} className={`bg-white p-2.5 rounded-xl border flex items-center justify-between gap-2 text-xs ${lnk.type === 'duplicate_warning' ? 'border-red-200' : 'border-emerald-100'}`}>
                       <div className="min-w-0">
-                        <span className="text-[10px] font-black text-emerald-700 block">{lnk.type}</span>
+                        <span className={`text-[10px] font-black block ${lnk.type === 'duplicate_warning' ? 'text-red-700' : 'text-emerald-700'}`}>{lnk.type}</span>
                         <span className="font-bold text-slate-800 block truncate">{lnk.anchor}</span>
                         <span className="text-[10px] text-slate-400 font-mono block truncate" dir="ltr">{lnk.url}</span>
                       </div>
@@ -476,7 +478,7 @@ export default function SeoComparisonModal({
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {product.similarProducts.map((sim) => {
-                  const badge = relationBadge(sim.relationType)
+                  const badge = relationBadge(sim.tag || sim.relationType)
                   return (
                     <div key={sim.id} className="bg-white p-3 rounded-xl border border-slate-200 space-y-1.5 text-xs">
                       <div className="flex items-center justify-between gap-2">

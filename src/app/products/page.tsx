@@ -26,40 +26,36 @@ interface PageParams {
 
 const PRODUCTS_LIMIT = 24
 
-async function getInitialProductsData(params: { page: number; category: string; search: string }) {
+async function getInitialProductsData(params: { page: number; category: string; brand: string; search: string }) {
   const baseUrl = catalogApi()
   if (!baseUrl) {
-    return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
+    throw new Error('Catalog API URL is not configured')
   }
   const cleanUrl = baseUrl.replace(/\/+$/, '')
   const catQuery = params.category ? `&categoryId=${encodeURIComponent(params.category)}` : ''
+  const brandQuery = params.brand ? `&brandId=${encodeURIComponent(params.brand)}` : ''
   const searchQuery = params.search ? `&q=${encodeURIComponent(params.search)}` : ''
-  try {
-    const [prodRes, catRes] = await Promise.all([
-      fetch(`${cleanUrl}/api/products?page=${params.page}&limit=${PRODUCTS_LIMIT}&sortBy=default${catQuery}${searchQuery}`, {
-        next: { revalidate: 120 },
-        signal: AbortSignal.timeout(8000),
-      }),
-      fetch(`${cleanUrl}/api/categories`, {
-        next: { revalidate: 300 },
-        signal: AbortSignal.timeout(8000),
-      }),
-    ])
-    if (!prodRes.ok || !catRes.ok) {
-      return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
-    }
-    const prodData = await prodRes.json()
-    const catData = await catRes.json()
-    return {
-      items: Array.isArray(prodData?.items) ? prodData.items : [],
-      total: Number(prodData?.total) || 0,
-      maxPrice: Number(prodData?.maxPrice) || 5000,
-      categories: Array.isArray(catData) ? catData : [],
-      loaded: true,
-    }
-  } catch (error) {
-    console.error('Error fetching products page data on server:', error)
-    return { items: [], total: 0, maxPrice: 5000, categories: [], loaded: false }
+  const [prodRes, catRes] = await Promise.all([
+    fetch(`${cleanUrl}/api/products?page=${params.page}&limit=${PRODUCTS_LIMIT}&sortBy=default${catQuery}${brandQuery}${searchQuery}`, {
+      next: { revalidate: 120 },
+      signal: AbortSignal.timeout(8000),
+    }),
+    fetch(`${cleanUrl}/api/categories`, {
+      next: { revalidate: 300 },
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null),
+  ])
+  if (!prodRes.ok) {
+    throw new Error(`Products service returned ${prodRes.status}`)
+  }
+  const prodData = await prodRes.json()
+  const catData = catRes && catRes.ok ? await catRes.json().catch(() => []) : []
+  return {
+    items: Array.isArray(prodData?.items) ? prodData.items : [],
+    total: Number(prodData?.total) || 0,
+    maxPrice: Number(prodData?.maxPrice) || 5000,
+    categories: Array.isArray(catData) ? catData : [],
+    loaded: true,
   }
 }
 
@@ -110,18 +106,24 @@ export default async function ProductsPage({ searchParams }: PageParams) {
   const rawPage = parseInt(resolved.page || '1', 10)
   const initialPage = Number.isFinite(rawPage) && rawPage > 0 ? rawPage : 1
   const initialCategory = (resolved.category || '').trim()
+  const initialBrand = (resolved.brandId || resolved.brand || '').trim()
   const initialSearch = (resolved.search || resolved.q || '').trim()
 
   const [initial, siteUrl] = await Promise.all([
     getInitialProductsData({
       page: initialPage,
       category: initialCategory,
+      brand: initialBrand,
       search: initialSearch,
     }),
     getServerSiteUrl()
   ])
 
-  if (initial.loaded && initialPage > 1 && !initial.items.length && !initialSearch && !initialCategory) notFound()
+  const categoryExists = !initialCategory || initial.categories.length === 0 || initial.categories.some((c: any) => c.id === initialCategory)
+  if ((initialCategory && !categoryExists && !initial.items.length) ||
+      (initial.loaded && initialPage > 1 && !initial.items.length && !initialSearch && !initialCategory)) {
+    notFound()
+  }
   const url = siteUrl + '/products' + (initialPage > 1 ? '?page=' + initialPage : '') +
     (isEn ? (initialPage > 1 ? '&lang=en' : '?lang=en') : '')
   const collectionSchema = {

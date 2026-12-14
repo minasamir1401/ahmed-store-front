@@ -30,7 +30,6 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
           '/api/products',
           '/api/catalog/',
           '/api/medical-tips',
-          '/api/og/',
           '/facebook-feed.xml',
           '/facebook-feed.csv',
           '/facebook-catalog.xml',
